@@ -13,7 +13,7 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 
-export function CommandComingSoon({ onDashboard }: { onDashboard: () => void }) {
+export function CommandComingSoon({ onDashboard }: { onDashboard?: () => void }) {
   return (
     <Card>
       <CardContent className="py-12 sm:py-20">
@@ -29,11 +29,13 @@ export function CommandComingSoon({ onDashboard }: { onDashboard: () => void }) 
               satu tempat.
             </EmptyDescription>
           </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" onClick={onDashboard}>
-              Buka Easy Recap <ArrowRight data-icon="inline-end" />
-            </Button>
-          </EmptyContent>
+          {onDashboard && (
+            <EmptyContent>
+              <Button variant="outline" onClick={onDashboard}>
+                Buka Easy Recap <ArrowRight data-icon="inline-end" />
+              </Button>
+            </EmptyContent>
+          )}
         </Empty>
       </CardContent>
     </Card>

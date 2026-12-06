@@ -1,3 +1,4 @@
+import type { WorkspaceGrant } from '@/lib/access';
 export type Actor = {
   id: string;
   name: string;
@@ -5,6 +6,8 @@ export type Actor = {
   role: string;
   active: boolean;
   createdAt?: string;
+  access?: WorkspaceGrant[];
+  accessVersion?: number;
 };
 
 export type Branch = {

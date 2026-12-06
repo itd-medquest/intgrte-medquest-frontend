@@ -5,14 +5,14 @@ import { useWorkspace } from '@/components/common/workspace-context';
 import { ReceiptsView } from '../receipts/components/receipts';
 
 export function ReceiptsPage({ children }: { children: ReactNode }) {
-  const { branches, admin, navigate, openInvoice } = useWorkspace();
+  const { branches, canAccess, navigate, openInvoice } = useWorkspace();
   return (
     <>
       <ReceiptsView
         branches={branches}
-        canConfigureAccounts={admin}
-        onConfigure={admin ? () => navigate('settings') : undefined}
-        onInvoice={(id) => void openInvoice({ id })}
+        canConfigureAccounts={canAccess('settings')}
+        onConfigure={canAccess('settings') ? () => navigate('settings') : undefined}
+        onInvoice={canAccess('imports') ? (id) => void openInvoice({ id }) : undefined}
       />
       {children}
     </>

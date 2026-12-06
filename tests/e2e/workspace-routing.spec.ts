@@ -160,12 +160,12 @@ for (const [role, path, destination] of [
   test(`${role} cannot bypass page access by opening ${path} directly`, async ({ page }) => {
     const f = await workspaceRoutingApi(page, { role });
     await page.goto(path);
-    await expect(page).toHaveURL(new RegExp(`${destination}$`));
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(
-      page.getByRole('heading', {
-        name: destination.startsWith('/command') ? 'Dashboard eksekutif' : /^Selamat /,
-      }),
+      page.getByRole('heading', { name: 'Akses tidak diizinkan', exact: true }),
     ).toBeVisible();
+    await page.getByRole('button', { name: 'Kembali ke halaman yang dapat diakses' }).click();
+    await expect(page).toHaveURL(/\/easyrecap\/dashboard$/);
     expect(
       f.reads.some((path) => /^\/(settings|users|audit|imports|receipts)(\/|$)/.test(path)),
     ).toBe(false);

@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspace } from '@/components/common/workspace-context';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { invoiceBatchPath } from '../../routes';
@@ -104,6 +105,7 @@ function Form({
 }) {
   const { draft, source, invoice, configuration } = data;
   const router = useRouter();
+  const { canAccess } = useWorkspace();
   const simulation = draft.mode === 'simulation';
   const [mappingId, setMappingId] = useState(draft.mappingId ?? '');
   const [paymentDate, setPaymentDate] = useState(draft.paymentDate);
@@ -288,7 +290,7 @@ function Form({
         <Alert variant="destructive">
           <AlertDescription>
             {data.validation.message} Data tersimpan ditampilkan untuk pemeriksaan.
-            {invoice.sourceBatch && (
+            {canAccess('imports') && invoice.sourceBatch && (
               <div className="mt-3">
                 <Button
                   variant="outline"
@@ -454,7 +456,7 @@ function Form({
                           >
                             Periksa kembali sisa tagihan
                           </Button>
-                          {(invoice.sourceBatch || onInvoice) && (
+                          {canAccess('imports') && (invoice.sourceBatch || onInvoice) && (
                             <Button
                               type="button"
                               variant="outline"

@@ -10,6 +10,7 @@ export type WorkspaceContextValue = {
   actor: Actor;
   admin: boolean;
   operate: boolean;
+  canAccess: (view: View) => boolean;
   branches: Branch[];
   branch: string;
   setBranch: (value: string) => void;

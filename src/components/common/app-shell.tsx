@@ -43,7 +43,12 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { WorkspaceContext } from './workspace-context';
-import { canAccessView, workspaceLocation, workspacePath } from '@/lib/workspace-navigation';
+import {
+  accessibleHome,
+  canAccessView,
+  workspaceLocation,
+  workspacePath,
+} from '@/lib/workspace-navigation';
 import { EasyRecapDashboardFilters } from '@/features/easyrecap/components/dashboard-page';
 const views: Record<
   View,
@@ -123,20 +128,22 @@ export function AppShell({ children }: { children: ReactNode }) {
     branch,
     days,
     setError,
-    enabled: activeModule === 'recap' && !detail,
+    enabled:
+      activeModule === 'recap' &&
+      !detail &&
+      !!actor &&
+      canAccessView(actor, 'dashboard', activeModule),
   });
   const admin = actor?.role === 'super_admin';
-  const operate = admin || actor?.role === 'finance';
-  const allowed = !!location && !!actor && canAccessView(actor, view);
+  const canAccess = (next: View) => !!actor && canAccessView(actor, next, activeModule);
+  const operate = canAccess('imports') || canAccess('receipts');
+  const allowed = !!location && !!actor && canAccessView(actor, view, activeModule);
   useEffect(() => {
     if (!checking && !actor && !leavingSession.current)
       router.replace(
         loginPath(window.location.pathname + window.location.search + window.location.hash),
       );
   }, [actor, checking, pathname, router]);
-  useEffect(() => {
-    if (actor && !allowed) router.replace(workspacePath(activeModule, 'dashboard'));
-  }, [actor, allowed, activeModule, router]);
   useEffect(() => {
     setMobile(false);
     setDetail(null);
@@ -161,7 +168,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('imp:session-expired', expire);
   }, [router, setActor, setDashboard]);
   useEffect(() => {
-    if (!actor) return;
+    if (
+      !actor ||
+      !(
+        ['dashboard', 'imports', 'receipts', 'settings'].some((view) =>
+          canAccessView(actor, view as View, 'recap'),
+        ) || canAccessView(actor, 'settings', 'command')
+      )
+    )
+      return;
     listBranches()
       .then(setBranches)
       .catch((e) => setError(e.message));
@@ -187,7 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     try {
       await task();
       setToast({ text: message, error: false });
-      if (refreshDashboard) await load();
+      if (refreshDashboard && canAccess('dashboard') && activeModule === 'recap') await load();
     } catch (e) {
       setToast({ text: e instanceof Error ? e.message : 'Tindakan gagal.', error: true });
     } finally {
@@ -195,6 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
   function navigate(next: View) {
+    if (!canAccess(next)) return;
     router.push(workspacePath(activeModule, next));
     setMobile(false);
     if (contentRef.current) contentRef.current.scrollTop = 0;
@@ -219,6 +235,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
   async function openInvoice(i: Pick<Invoice, 'id'>) {
+    if (!actor || !canAccessView(actor, 'imports', 'recap')) return;
     await run(async () => setDetail(await getInvoice(i.id)), 'Detail invoice dimuat.', false);
   }
   async function sync(id: string) {
@@ -227,13 +244,38 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (detail?.id === id) setDetail(await getInvoice(id));
     }, 'Invoice masuk antrean. Status akan diperbarui otomatis.');
   }
-  if (checking || !actor || !allowed)
+  if (checking || !actor)
     return (
       <div className="boot min-h-screen flex flex-col items-center justify-center">
         <BrandLogo />
         <Loading />
       </div>
     );
+  if (!allowed) {
+    const home = accessibleHome(actor);
+    return (
+      <div className="boot min-h-screen flex flex-col items-center justify-center gap-5 px-6 text-center">
+        <BrandLogo />
+        <ShieldCheck className="size-10 text-muted-foreground" />
+        <h1 className="text-2xl font-semibold">
+          {home ? 'Akses tidak diizinkan' : 'Akses belum diberikan'}
+        </h1>
+        <p className="max-w-md text-sm text-muted-foreground">
+          {home
+            ? 'Anda tidak memiliki akses ke ruang kerja atau menu ini. Hubungi Super Admin jika Anda memerlukan akses.'
+            : 'Super Admin belum memberikan akses ruang kerja untuk akun Anda. Silakan hubungi Super Admin.'}
+        </p>
+        {home && (
+          <Button onClick={() => router.replace(home)}>
+            Kembali ke halaman yang dapat diakses
+          </Button>
+        )}
+        <Button variant="outline" disabled={busy} onClick={() => void logout()}>
+          Keluar akun
+        </Button>
+      </div>
+    );
+  }
   const nav: {
     id: View;
     icon: typeof LayoutDashboard;
@@ -242,8 +284,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       ? [{ id: 'dashboard', icon: LayoutDashboard }]
       : [
           { id: 'dashboard', icon: LayoutDashboard },
-          ...(operate ? [{ id: 'imports' as const, icon: UploadCloud }] : []),
-          ...(operate ? [{ id: 'receipts' as const, icon: Receipt }] : []),
+          ...(canAccess('imports') ? [{ id: 'imports' as const, icon: UploadCloud }] : []),
+          ...(canAccess('receipts') ? [{ id: 'receipts' as const, icon: Receipt }] : []),
           ...(admin ? [{ id: 'users' as const, icon: Users }] : []),
         ];
   return (
@@ -252,6 +294,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         actor,
         admin,
         operate,
+        canAccess,
         branches,
         branch,
         setBranch,
@@ -285,10 +328,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           mobile={mobile}
           activeModule={activeModule}
           view={view}
-          items={nav.map((item) => ({ ...item, label: views[item.id].label }))}
+          items={nav
+            .filter((item) => canAccess(item.id))
+            .map((item) => ({ ...item, label: views[item.id].label }))}
           onCloseMobile={closeMobile}
           onModuleChange={(module) => {
-            router.push(workspacePath(module, 'dashboard'));
+            const home = accessibleHome(actor, module);
+            if (home) router.push(home);
             setMobile(false);
             setDetail(null);
             setError('');
@@ -340,11 +386,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }).format(now ?? new Date())}
               </span>
               <ThemeToggle />
-              <NotificationMenu
-                actorId={actor.id}
-                onAll={() => navigate('notifications')}
-                onInvoice={openInvoice}
-              />
+              {canAccessView(actor, 'imports', 'recap') && (
+                <NotificationMenu
+                  actorId={actor.id}
+                  onAll={() => navigate('notifications')}
+                  onInvoice={openInvoice}
+                />
+              )}
               <AccountMenu
                 actor={actor}
                 busy={busy}
@@ -386,23 +434,27 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </div>
                 {view === 'dashboard' && operate && activeModule === 'recap' && (
                   <div className="heading-actions flex flex-wrap justify-center gap-3 pt-5 mobile:w-full mobile:gap-2">
-                    <Button
-                      className="button inline-flex items-center justify-center whitespace-nowrap secondary"
-                      disabled={busy}
-                      onClick={() => navigate('imports')}
-                      variant="outline"
-                    >
-                      <FileText data-icon="inline-start" />
-                      <span>Faktur Penjualan</span>
-                    </Button>
-                    <Button
-                      className="button inline-flex items-center justify-center whitespace-nowrap primary"
-                      disabled={busy}
-                      onClick={() => navigate('receipts')}
-                      variant="default"
-                    >
-                      <Receipt data-icon="inline-start" /> Penerimaan Penjualan
-                    </Button>
+                    {canAccess('imports') && (
+                      <Button
+                        className="button inline-flex items-center justify-center whitespace-nowrap secondary"
+                        disabled={busy}
+                        onClick={() => navigate('imports')}
+                        variant="outline"
+                      >
+                        <FileText data-icon="inline-start" />
+                        <span>Faktur Penjualan</span>
+                      </Button>
+                    )}
+                    {canAccess('receipts') && (
+                      <Button
+                        className="button inline-flex items-center justify-center whitespace-nowrap primary"
+                        disabled={busy}
+                        onClick={() => navigate('receipts')}
+                        variant="default"
+                      >
+                        <Receipt data-icon="inline-start" /> Penerimaan Penjualan
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -442,8 +494,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <InvoiceDetail
             invoice={detail}
             close={closeDetail}
-            operate={operate}
-            admin={admin}
+            operate={canAccessView(actor, 'imports', 'recap')}
+            admin={canAccessView(actor, 'imports', 'recap')}
             busy={busy}
             sync={sync}
             fix={(id) =>
