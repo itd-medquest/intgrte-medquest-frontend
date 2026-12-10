@@ -26,8 +26,8 @@ Uploading and previewing documents does not send transactions immediately. Invoi
 Clone both repositories into sibling folders named `frontend` and `backend`. The integration tests also use this directory layout.
 
 ```powershell
-git clone https://github.com/itd-medquest/accurate-zenoti-integration.git frontend
-git clone https://github.com/itd-medquest/be-accurate-zenoti-integration.git backend
+git clone https://github.com/itd-medquest/intgrte-medquest-frontend.git frontend
+git clone https://github.com/itd-medquest/intgrte-medquest-backend.git backend
 cd frontend
 npm ci
 Copy-Item .env.example .env
