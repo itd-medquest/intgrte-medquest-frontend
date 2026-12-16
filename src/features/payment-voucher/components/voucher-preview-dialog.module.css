@@ -1,0 +1,23 @@
+.content[data-slot='dialog-content'] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 850px;
+  max-width: calc(100vw - 32px);
+  height: 90dvh;
+  max-height: 94dvh;
+  padding: 0;
+  overflow: hidden;
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px;
+}
+@media (max-width: 600px) {
+  .body {
+    padding: 16px;
+  }
+}

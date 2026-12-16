@@ -1,4 +1,6 @@
 'use client';
+import { profileChanged } from '@/features/auth/services/profile.service';
+import { isPVView, pvAccessChanged } from '@/features/payment-voucher/lib/assignments';
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { AccountMenu } from './account-menu';
 import { ThemeToggle } from './theme-toggle';
@@ -11,7 +13,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Toast } from '@/components/ui/toast';
 import { useSession } from '@/features/auth/hooks/use-session';
-import { signOut } from '@/features/auth/services/auth.service';
+import { getCurrentActor, signOut } from '@/features/auth/services/auth.service';
 import { LOGIN_PATH, loginPath } from '@/features/auth/utils/login-navigation';
 import { useDashboard } from '@/features/easyrecap/dashboard/hooks/use-dashboard';
 import { useJakartaClock } from '@/features/easyrecap/dashboard/hooks/use-jakarta-clock';
@@ -58,6 +60,31 @@ const views: Record<
     description: string;
   }
 > = {
+  pvHome: {
+    label: 'Payment Voucher',
+    title: 'Payment Voucher',
+    description: 'Pengajuan dan approval pembayaran.',
+  },
+  pvRequests: {
+    label: 'Payment Voucher / Pengajuan PV',
+    title: 'Pengajuan PV',
+    description: 'Pengajuan pembayaran invoice vendor.',
+  },
+  pvLists: {
+    label: 'Payment Voucher / PV List',
+    title: 'PV List',
+    description: 'Daftar pembayaran per PT.',
+  },
+  pvPayments: {
+    label: 'Payment Voucher / Proses Pembayaran',
+    title: 'Proses Pembayaran',
+    description: 'Pantau pembayaran sampai selesai.',
+  },
+  pvApprovals: {
+    label: 'Payment Voucher / Approval',
+    title: 'Approval',
+    description: 'Tugas persetujuan Anda.',
+  },
   imports: {
     label: 'Faktur Penjualan (Invoices)',
     title: 'Faktur Penjualan.',
@@ -90,8 +117,8 @@ const views: Record<
   },
   account: {
     label: 'Akun Saya',
-    title: 'Keamanan akun Anda.',
-    description: 'Perbarui password untuk menjaga akses ruang kerja.',
+    title: 'Profil dan keamanan akun Anda.',
+    description: 'Kelola identitas profil dan password untuk akses ruang kerja.',
   },
   notifications: {
     label: 'Notifikasi',
@@ -107,6 +134,41 @@ export function AppShell({ children }: { children: ReactNode }) {
   const view = location?.view ?? 'dashboard';
   const { actor, setActor, checking } = useSession();
   const leavingSession = useRef(false);
+  useEffect(() => {
+    if (!actor?.id) return;
+    let active = true;
+    let pending = false;
+    const refresh = () => {
+      if (!active || pending || document.hidden) return;
+      pending = true;
+      void getCurrentActor()
+        .then((value) => {
+          if (active)
+            setActor((previous) =>
+              JSON.stringify(previous) === JSON.stringify(value) ? previous : value,
+            );
+        })
+        .catch(() => {})
+        .finally(() => {
+          pending = false;
+        });
+    };
+    const interval = window.setInterval(refresh, 15_000);
+    window.addEventListener(pvAccessChanged, refresh);
+    window.addEventListener(profileChanged, refresh);
+    window.addEventListener('storage', refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener(pvAccessChanged, refresh);
+      window.removeEventListener(profileChanged, refresh);
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [actor?.id, setActor]);
   const [mobile, setMobile] = useState(false);
   const { collapsed, toggle: toggleSidebar, mainRef } = useWorkspaceSidebar();
   const closeMobile = useCallback(() => setMobile(false), []);
@@ -407,7 +469,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             tabIndex={0}
             aria-label="Konten ruang kerja"
           >
-            {view !== 'imports' && (
+            {view !== 'imports' && !isPVView(view) && view !== 'pvHome' && (
               <div
                 className={cn(
                   'page-heading flex justify-between gap-5 items-center mb-5.75 wide:mb-7 compact:items-start compact:gap-2.5 tablet:flex-wrap',

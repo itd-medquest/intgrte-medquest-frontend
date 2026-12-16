@@ -78,3 +78,17 @@
 @custom-variant phone (@media (max-width: 480px));
 
 @source '../';
+
+@keyframes pv-expand {
+  from { height: 0; opacity: 0; }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; }
+}
+@keyframes pv-collapse {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; }
+  to { height: 0; opacity: 0; }
+}
+.pv-submenu[data-state='open'] { animation: pv-expand 180ms ease-out; }
+.pv-submenu[data-state='closed'] { animation: pv-collapse 150ms ease-in; }
+@media (prefers-reduced-motion: reduce) {
+  .pv-submenu { animation: none; }
+}

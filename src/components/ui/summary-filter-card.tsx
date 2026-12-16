@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 export function SummaryFilterCard({
   label,
   value,
+  displayValue,
   hint,
   icon: Icon,
   tone = 'default',
@@ -22,6 +23,7 @@ export function SummaryFilterCard({
 }: {
   label: string;
   value?: number;
+  displayValue?: string;
   hint: string;
   icon: LucideIcon;
   tone?: 'default' | 'brand' | 'highlight';
@@ -48,7 +50,7 @@ export function SummaryFilterCard({
           <Skeleton className="h-9 w-14" />
         ) : (
           <strong className="font-display text-3xl font-medium tabular-nums">
-            {value?.toLocaleString('id-ID') ?? '—'}
+            {displayValue ?? value?.toLocaleString('id-ID') ?? '—'}
           </strong>
         )}
         <CardDescription id={hintId}>{hint}</CardDescription>

@@ -1,4 +1,7 @@
+import type { PVView } from '@/features/payment-voucher/types';
 export type View =
+  | PVView
+  | 'pvHome'
   | 'dashboard'
   | 'imports'
   | 'receipts'

@@ -6,6 +6,7 @@ export const accessMenus = [
   'settings',
   'audit',
   'users',
+  'pvRequests', 'pvLists', 'pvPayments', 'pvApprovals',
 ] as const;
 export type WorkspaceId = (typeof workspaceIds)[number];
 export type AccessMenu = (typeof accessMenus)[number];
@@ -52,6 +53,7 @@ export const menuLabels: Record<AccessMenu, string> = {
   settings: 'Settings',
   audit: 'Audit Log',
   users: 'User Management',
+  pvRequests: 'Pengajuan PV', pvLists: 'PV List', pvPayments: 'Proses Pembayaran', pvApprovals: 'Approval PV',
 };
 export const effectiveAccess = (actor: { role: string; access?: WorkspaceGrant[] }) =>
   actor.role === 'super_admin' ? roleAccess(actor.role) : (actor.access ?? roleAccess(actor.role));

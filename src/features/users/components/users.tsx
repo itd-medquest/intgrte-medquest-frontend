@@ -1,4 +1,5 @@
 'use client';
+import { PVAssignmentEditor } from './pv-assignment-editor';
 import { UserAccessEditor } from './user-access-editor';
 import { effectiveAccess, roleAccess, workspaceLabels } from '@/lib/access';
 import { Loading, Modal } from '@/components/ui';
@@ -27,7 +28,7 @@ import { cn } from '@/lib/cn';
 import { dateOnly } from '@/lib/format';
 import { roleLabels } from '@/lib/labels';
 import { type Actor } from '@/types';
-import { LoaderCircle, Pencil, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
+import { LoaderCircle, Pencil, ShieldCheck, Trash2, UserPlus, Users, Workflow } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 export function UsersView({
   actor,
@@ -40,6 +41,7 @@ export function UsersView({
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<Actor | 'new' | null>(null);
+  const [pvUser, setPVUser] = useState<Actor | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Actor | null>(null);
   const [deleting, setDeleting] = useState(false);
   async function confirmDelete() {
@@ -178,6 +180,15 @@ export function UsersView({
                       <TableCell>
                         <div className="flex items-center justify-end gap-2">
                           <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Atur Payment Voucher ${u.name}`}
+                            title="Penugasan Payment Voucher"
+                            onClick={() => setPVUser(u)}
+                          >
+                            <Workflow data-icon="inline-start" />
+                          </Button>
+                          <Button
                             className="icon-button inline-flex items-center justify-center mobile:min-w-8.5"
                             disabled={u.id === actor.id || deleting}
                             onClick={() => setEditing(u)}
@@ -237,6 +248,10 @@ export function UsersView({
           </div>
         </div>
       </Card>
+      {pvUser && <PVAssignmentEditor user={pvUser} onClose={() => {
+        setPVUser(null);
+        void load().catch(error=>setError(error.message));
+      }} />}
       {editing && (
         <UserForm
           user={editing}

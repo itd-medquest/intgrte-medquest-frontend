@@ -14,7 +14,7 @@ states that specify opacity still derive their color from the same accent.
 
 ## Standalone controls
 
-Buttons, icon buttons, inputs, upload controls, tabs and interactive cards paint
+Buttons, icon buttons, inputs, upload controls, standalone tabs and interactive cards paint
 their own shape. Keep the same border radius before, during and after hover.
 Text links use the existing text/underline treatment. Do not give a nested button
 the radius of the entire card or add hover behavior to non-interactive cards.
@@ -34,6 +34,11 @@ Only the first visible structural child may inherit the top corners. Only the
 last may inherit the bottom corners. A middle row is square; a sole row inherits
 all four corners. A square boundary produces square rows. Asymmetric radii are
 inherited individually, without assumptions about a particular radius token.
+
+For a contiguous horizontal group, set `data-orientation="horizontal"` on the
+list boundary. Only the first visible child inherits the left corners and only
+the last inherits the right corners. Middle segments are square. Shared pill
+tabs use Radix's orientation attribute and the same radius/inset contract.
 
 Labels, separators, footers and disabled rows occupy space and count when finding
 the edges. For example, in the workspace menu, the heading above Easy Recap means
@@ -95,6 +100,40 @@ and portaled menus. Existing rounded card/popup boundaries provide clipping wher
 it is needed. Do not add pointer tracking, DOM measurement or request polling to
 determine hover geometry.
 
+## Pill tabs
+
+Use the shared `TabsList` with `variant="pill"` for compact page sections and
+table toolbar tabs. Pair it with `TabsTrigger` and optional `TabsCount`; keep
+counts inside the trigger so the label, count and selected state form one control.
+The selected background, pointer hover and keyboard focus follow the outer
+track's geometry through the shared dynamic hover rules. Horizontal segments
+touch without a gap: only the first visible tab owns the left corners, only the
+last owns the right corners, and inner edges stay square. A sole tab owns all
+four corners. The outer gutter remains visible; the inner radius follows the
+shared radius/inset tokens. Radix's orientation selects the corresponding
+horizontal or vertical edge rules. Color changes respect reduced motion. Keep
+a single focus ring for keyboard users.
+
+```tsx
+<Tabs defaultValue="lists">
+  <TabsList variant="pill" aria-label="Payment Voucher lists">
+    <TabsTrigger value="lists">
+      Daftar PV List <TabsCount>{listCount}</TabsCount>
+    </TabsTrigger>
+    <TabsTrigger value="ready">
+      PV siap disusun <TabsCount>{readyCount}</TabsCount>
+    </TabsTrigger>
+  </TabsList>
+  <TabsContent value="lists">...</TabsContent>
+  <TabsContent value="ready">...</TabsContent>
+</Tabs>
+```
+
+The tab list can sit beside refresh/actions in a wrapping table header, inside
+the same `Tabs` root and outside its `TabsContent`. On narrow screens, allow the
+toolbar to wrap rather than shrinking touch targets or clipping focus rings.
+Use the existing default and line variants where those treatments are required.
+
 ## Verification
 
 Coverage of the existing application:
@@ -104,7 +143,8 @@ Coverage of the existing application:
 | Workspace, account and notification menus                       | Shared dropdown boundary and structural groups                          |
 | Company, status, period, pagination, master and account options | Shared select boundary and viewport                                     |
 | Buttons, icon actions, sidebar navigation, upload area          | Their own Button border radius and background                           |
-| Tabs, field option cards, badges and text links                 | Their own existing shape and interaction treatment                      |
+| Standalone tabs, field option cards, badges and text links      | Their own existing shape and interaction treatment                      |
+| Pill tab groups                                                 | Shared boundary with left/right or top/bottom edges by orientation      |
 | Calendar days and date ranges                                   | Calendar cell radius and range modifiers                                |
 | Invoice, receipt, audit and user tables                         | Square interior rows, clipped by the actual outer card where applicable |
 

@@ -46,6 +46,7 @@ export function ImportPagination({
           </SelectField>
         )}
         <Button
+          type="button"
           className="button inline-flex items-center justify-center whitespace-nowrap secondary"
           disabled={disabled || current === 1}
           onClick={() => onPage(current - 1)}
@@ -58,6 +59,7 @@ export function ImportPagination({
           {current} / {pages}
         </span>
         <Button
+          type="button"
           className="button inline-flex items-center justify-center whitespace-nowrap secondary"
           disabled={disabled || current >= pages}
           onClick={() => onPage(current + 1)}

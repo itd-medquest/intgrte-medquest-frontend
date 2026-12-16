@@ -1,8 +1,13 @@
 'use client';
+import { PaymentVoucherSidebar } from '@/features/payment-voucher/components/sidebar-menu';
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { effectiveAccess } from '@/lib/access';
-import { accessibleHome, canAccessView, workspacePath } from '@/lib/workspace-navigation';
+import {
+  accessibleHome,
+  accessibleModules,
+  canAccessView,
+  workspacePath,
+} from '@/lib/workspace-navigation';
 import type { LucideIcon } from 'lucide-react';
 import { Settings, ShieldCheck, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -132,9 +137,7 @@ export function WorkspaceSidebar({
         </Button>
       </div>
       <ModuleSwitch
-        available={effectiveAccess(actor)
-          .filter((grant) => grant.menus.length)
-          .map((grant) => grant.workspace)}
+        available={accessibleModules(actor)}
         value={activeModule}
         onChange={onModuleChange}
         collapsed={collapsed}
@@ -144,7 +147,18 @@ export function WorkspaceSidebar({
       >
         Ruang kerja
       </div>
-      <nav aria-label="Menu modul">{items.map(link)}</nav>
+      <nav aria-label="Menu modul">
+        {items.filter((item) => item.id !== 'users').map(link)}
+        {activeModule === 'recap' && (
+          <PaymentVoucherSidebar
+            actor={actor}
+            view={view}
+            collapsed={collapsed}
+            onNavigate={onCloseMobile}
+          />
+        )}
+        {items.filter((item) => item.id === 'users').map(link)}
+      </nav>
       {(canAccessView(actor, 'settings', activeModule) ||
         canAccessView(actor, 'audit', activeModule)) && (
         <>

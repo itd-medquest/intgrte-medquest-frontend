@@ -276,6 +276,23 @@ test('dynamic, hidden, disabled, single and square rows inherit asymmetric bound
     }
   });
   expect(await corners(rows.nth(1))).toEqual(['20px', '20px', '20px', '20px']);
+  // Horizontal segments retain only the outer left/right corners, and update
+  // those edges when tabs are hidden or removed. Disabled tabs still occupy space.
+  await root.evaluate((element) => {
+    element.dataset.orientation = 'horizontal';
+    element.style.borderRadius = '24px 16px 12px 8px';
+    element.style.padding = '0px';
+    element.style.display = 'flex';
+    element.innerHTML =
+      '<button data-hover-item disabled>Disabled first</button><button data-hover-item>Middle</button><button data-hover-item>Last</button>';
+  });
+  expect(await corners(rows.nth(0))).toEqual(['24px', '0px', '0px', '8px']);
+  expect(await corners(rows.nth(1))).toEqual(['0px', '0px', '0px', '0px']);
+  expect(await corners(rows.nth(2))).toEqual(['0px', '16px', '12px', '0px']);
+  await rows.first().evaluate((element) => element.setAttribute('hidden', ''));
+  expect(await corners(rows.nth(1))).toEqual(['24px', '0px', '0px', '8px']);
+  await rows.last().evaluate((element) => element.remove());
+  expect(await corners(rows.nth(1))).toEqual(['24px', '16px', '12px', '8px']);
 });
 
 test('table hover and keyboard focus preserve square inner rows and standalone button geometry', async ({

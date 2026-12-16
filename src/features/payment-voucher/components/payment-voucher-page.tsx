@@ -1,0 +1,1248 @@
+'use client';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCheck,
+  Clock3,
+  CornerUpLeft,
+  FileCheck2,
+  FilePlus2,
+  Layers3,
+  RefreshCw,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { Modal } from '@/components/ui';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field, FieldLabel, FieldDescription } from '@/components/ui/field';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger, TabsCount } from '@/components/ui/tabs';
+import { SummaryFilterCard } from '@/components/ui/summary-filter-card';
+import { PVListFilters } from './pv-list-filters';
+import { matchesPVPeriod } from '../lib/list-filters';
+import { useWorkspace } from '@/components/common/workspace-context';
+import { cn } from '@/lib/cn';
+import { dateOnly } from '@/lib/format';
+import { currencyOf, pvMoney, totalsLabel } from '../lib/currency';
+import { PVListDocument } from './pv-list-document';
+import { PVListSummary } from './pv-list-summary';
+import { VoucherPreviewDialog } from './voucher-preview-dialog';
+import { usePaymentVoucher } from '../hooks/use-payment-voucher';
+import {
+  eligibleVouchers,
+  voucherApprovalPerson,
+  listApprovalPerson,
+  approvalTasks,
+} from '../lib/workflow-view';
+import {
+  pvMenuLabels,
+  roleNames,
+  type PVList,
+  type PVView,
+  type Voucher,
+  type BusinessRole,
+} from '../types';
+import { ApprovalTracking } from './tracking';
+import { VoucherDocument } from './documents';
+import { VoucherInvoices } from './voucher-invoices';
+import { voucherInvoices } from '../lib/voucher-format';
+import { VoucherEditor } from './voucher-editor';
+import { CompletePayment, DecisionDialog, ListBuilder } from './workflow-dialogs';
+import { downloadProof } from '../services/payment-voucher-api';
+import { VoucherProcessStatus } from './voucher-process-status';
+import { PurchaseSyncBadge } from './purchase-sync-badge';
+import { PurchaseReviewPanel } from './purchase-review-panel';
+import { PurchaseSyncQueue } from './purchase-sync-queue';
+
+const descriptions: Record<PVView, string> = {
+  pvRequests: 'Dari invoice vendor menjadi pengajuan pembayaran yang dapat ditelusuri.',
+  pvLists: 'Susun pengajuan bertanda tangan lengkap menjadi satu daftar pembayaran per PT.',
+  pvPayments: 'Pantau transfer di luar sistem sampai Services menandai pembayaran selesai.',
+  pvApprovals: 'Periksa rincian, tanda tangani, dan telusuri setiap keputusan pengajuan.',
+};
+const statusLabels: Record<string, string> = {
+  draft: 'Draft',
+  checker: 'Menunggu Checked by',
+  head: 'Menunggu Head Dept.',
+  director: 'Menunggu Direktur',
+  ready: 'Approval lengkap',
+  returned: 'Dikembalikan',
+  approval: 'Menunggu approval',
+  processing: 'Proses',
+  done: 'Selesai',
+};
+function Status({ value }: { value: string }) {
+  return (
+    <Badge
+      variant={
+        ['ready', 'done'].includes(value)
+          ? 'success'
+          : value === 'returned'
+            ? 'destructive'
+            : ['checker', 'head', 'director', 'approval'].includes(value)
+              ? 'warning'
+              : value === 'processing'
+                ? 'info'
+                : 'outline'
+      }
+    >
+      {statusLabels[value] ?? value}
+    </Badge>
+  );
+}
+function Company({ id }: { id: string }) {
+  const { companies } = usePaymentVoucher();
+  return (
+    <span className="text-xs text-muted-foreground">
+      {companies.find((company) => company.id === id)?.name ?? id}
+    </span>
+  );
+}
+
+export function PaymentVoucherPage({ view }: { view: PVView }) {
+  const { actor } = useWorkspace();
+  const { state, directory, storageError, reload, companies } = usePaymentVoucher();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const selectedId = params.get('id');
+  const [search, setSearch] = useState('');
+  const [company, setCompany] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [listTab, setListTab] = useState('lists');
+  const showingReady = view === 'pvLists' && listTab === 'ready';
+  const preferredRole =
+    view === 'pvRequests'
+      ? 'requester'
+      : view === 'pvLists'
+        ? 'finance'
+        : view === 'pvPayments'
+          ? 'services'
+          : 'checker';
+  const person = directory.find((person) => person.role === preferredRole);
+  const scope =
+    view === 'pvApprovals'
+      ? directory
+      : directory.filter((person) => person.role === preferredRole);
+  const companyIds = new Set(scope.flatMap((person) => person.companyIds));
+  const [tab, setTab] = useState('pending');
+  const [editor, setEditor] = useState<Voucher | 'new' | null>(null);
+  const [builder, setBuilder] = useState<PVList | 'new' | null>(null);
+  const [decision, setDecision] = useState<{
+    id: string;
+    kind: 'voucher' | 'list';
+    returning: boolean;
+    role: BusinessRole;
+  } | null>(null);
+  const [completing, setCompleting] = useState<PVList | null>(null);
+  const [peek, setPeek] = useState<{ voucher: Voucher; trigger: HTMLButtonElement } | null>(null);
+  useEffect(() => {
+    setCompany('all');
+    setStatus('all');
+    setSearch('');
+    setFrom('');
+    setTo('');
+    setTab('pending');
+    setListTab('lists');
+  }, [view]);
+  function open(id: string) {
+    router.push(`${pathname}?id=${encodeURIComponent(id)}`, { scroll: false });
+  }
+  function back() {
+    router.push(pathname, { scroll: false });
+  }
+  const vouchers = state.vouchers.filter((item) => companyIds.has(item.companyId));
+  const lists = state.lists.filter((item) => companyIds.has(item.companyId));
+  const matches = (text: string) =>
+    text.toLocaleLowerCase('id-ID').includes(search.trim().toLocaleLowerCase('id-ID'));
+  const matchesCompany = (id: string) => company === 'all' || company === id;
+  const baseVouchers = vouchers.filter(
+    (item) =>
+      matchesCompany(item.companyId) &&
+      matchesPVPeriod(item.createdAt, from, to) &&
+      matches(
+        [
+          item.number,
+          item.referenceNumber,
+          item.paidTo?.name,
+          item.requester,
+          ...voucherInvoices(item).flatMap((line) => [line.vendor, line.invoiceNumber]),
+        ].join(' '),
+      ),
+  );
+  const baseLists = lists.filter(
+    (item) =>
+      (view !== 'pvPayments' || ['processing', 'done'].includes(item.status)) &&
+      matchesCompany(item.companyId) &&
+      matchesPVPeriod(item.createdAt, from, to) &&
+      matches(
+        [
+          item.number,
+          item.checkedBy,
+          ...item.voucherIds.map(
+            (id) => state.vouchers.find((voucher) => voucher.id === id)?.vendor,
+          ),
+        ].join(' '),
+      ),
+  );
+  const waiting = ['checker', 'head', 'director'];
+  const eligibleIds = new Set(
+    companies.flatMap((company) =>
+      eligibleVouchers(state, company.id).map((voucher) => voucher.id),
+    ),
+  );
+  const readyVouchers = vouchers.filter((item) => eligibleIds.has(item.id));
+  const readyRows = baseVouchers.filter((item) => eligibleIds.has(item.id));
+  const voucherRows = showingReady
+    ? readyRows
+    : baseVouchers.filter(
+        (item) =>
+          status === 'all' ||
+          (status === 'eligible'
+            ? eligibleIds.has(item.id)
+            : status === 'waiting'
+              ? waiting.includes(item.status)
+              : item.status === status),
+      );
+  const listRows = baseLists.filter((item) => status === 'all' || item.status === status);
+  const allTasks = approvalTasks(state, directory);
+  const tasks = allTasks.filter(
+    (item) =>
+      matchesCompany(item.companyId) &&
+      matchesPVPeriod(item.createdAt, from, to) &&
+      matches([item.number, item.label, roleNames[item.approval.role]].join(' ')),
+  );
+  const visibleTasks = tasks.filter(
+    (item) =>
+      (tab === 'pending'
+        ? item.pending && item.approval.status === 'pending'
+        : item.approval.status !== 'pending') &&
+      (status === 'all' || status === item.approval.status),
+  );
+  function openDecision(id: string, kind: 'voucher' | 'list', returning: boolean) {
+    const voucher = kind === 'voucher' ? state.vouchers.find((item) => item.id === id) : undefined;
+    const list = kind === 'list' ? state.lists.find((item) => item.id === id) : undefined;
+    const signer = voucher
+      ? voucherApprovalPerson(voucher, directory)
+      : list
+        ? listApprovalPerson(list, directory)
+        : undefined;
+    if (!signer) {
+      toast.error(
+        'Tugas approval sudah berubah atau tidak tersedia untuk akun Anda. Muat ulang data.',
+      );
+      return;
+    }
+    setDecision({ id, kind, returning, role: signer.role });
+  }
+  const selectedVoucher =
+    (view === 'pvRequests' || view === 'pvApprovals' || view === 'pvLists') &&
+    !!selectedId &&
+    vouchers.find(
+      (item) =>
+        item.id === selectedId &&
+        (view !== 'pvLists' || eligibleIds.has(item.id)) &&
+        (view !== 'pvApprovals' ||
+          allTasks.some((task) => task.kind === 'voucher' && task.id === item.id)),
+    );
+  const selectedList =
+    view !== 'pvRequests' &&
+    !!selectedId &&
+    lists.find(
+      (item) =>
+        item.id === selectedId &&
+        (view !== 'pvApprovals' ||
+          allTasks.some((task) => task.kind === 'list' && task.id === item.id)) &&
+        (view !== 'pvPayments' || ['processing', 'done'].includes(item.status)),
+    );
+  const isDetail = !!selectedId;
+  const canCreate = person?.role === 'requester';
+  const canBuild = person?.role === 'finance';
+
+  type Summary = {
+    label: string;
+    value: number;
+    hint: string;
+    icon: LucideIcon;
+    tone?: 'brand' | 'highlight';
+    displayValue?: string;
+    status: string;
+  };
+  const stats: Summary[] =
+    view === 'pvRequests'
+      ? [
+          {
+            label: 'Nilai pengajuan',
+            value: 0,
+            displayValue: totalsLabel(baseVouchers),
+            hint: 'Total pengajuan dalam periode',
+            icon: Wallet,
+            status: 'all',
+          },
+          {
+            label: 'Menunggu persetujuan',
+            value: baseVouchers.filter((item) => waiting.includes(item.status)).length,
+            hint: 'Checked by, Head Departemen, dan Direktur',
+            icon: Clock3,
+            status: 'waiting',
+          },
+          {
+            label: 'Siap disusun ke PV List',
+            value: baseVouchers.filter((item) => eligibleIds.has(item.id)).length,
+            hint: 'Persetujuan pengajuan sudah lengkap',
+            icon: FileCheck2,
+            tone: 'brand',
+            status: 'eligible',
+          },
+        ]
+      : showingReady
+        ? [
+            {
+              label: 'PV siap disusun',
+              value: readyRows.length,
+              hint: 'Approval lengkap dan belum masuk PV List',
+              icon: FileCheck2,
+              tone: 'brand',
+              status: 'all',
+            },
+            {
+              label: 'Nilai PV siap disusun',
+              value: 0,
+              displayValue: totalsLabel(readyRows),
+              hint: 'Total PV yang tersedia dalam periode',
+              icon: Wallet,
+              status: 'all',
+            },
+            {
+              label: 'Perusahaan',
+              value: new Set(readyRows.map((item) => item.companyId)).size,
+              hint: 'Susun PV List terpisah untuk setiap PT',
+              icon: Layers3,
+              status: 'all',
+            },
+          ]
+        : view === 'pvApprovals'
+          ? [
+              {
+                label: 'Pengajuan Menunggu',
+                value: tasks.filter((item) => item.pending && item.approval.status === 'pending')
+                  .length,
+                hint: 'Tugas persetujuan untuk akun Anda',
+                icon: Clock3,
+                status: 'pending',
+              },
+              {
+                label: 'Pengajuan Disetujui',
+                value: tasks.filter((item) => item.approval.status === 'approved').length,
+                hint: 'Persetujuan Anda telah tercatat',
+                icon: CheckCheck,
+                tone: 'brand',
+                status: 'approved',
+              },
+              {
+                label: 'Pengajuan Dikembalikan',
+                value: tasks.filter((item) => item.approval.status === 'returned').length,
+                hint: 'Pengajuan perlu diperbaiki admin',
+                icon: CornerUpLeft,
+                tone: 'highlight',
+                status: 'returned',
+              },
+            ]
+          : [
+              {
+                label: 'Nilai daftar pembayaran',
+                value: 0,
+                displayValue: totalsLabel(
+                  baseLists.flatMap((list) =>
+                    state.vouchers.filter((voucher) => list.voucherIds.includes(voucher.id)),
+                  ),
+                ),
+                hint: 'Total PV List dalam periode',
+                icon: Wallet,
+                status: 'all',
+              },
+              {
+                label: view === 'pvPayments' ? 'Sedang diproses' : 'Menunggu approval',
+                value: baseLists.filter(
+                  (item) => item.status === (view === 'pvPayments' ? 'processing' : 'approval'),
+                ).length,
+                hint:
+                  view === 'pvPayments'
+                    ? 'Transfer sedang diproses di luar sistem'
+                    : 'Menunggu Direktur dan Services',
+                icon: Clock3,
+                status: view === 'pvPayments' ? 'processing' : 'approval',
+              },
+              {
+                label: 'Pembayaran selesai',
+                value: baseLists.filter((item) => item.status === 'done').length,
+                hint: 'Pembayaran telah ditandai selesai',
+                icon: CheckCheck,
+                tone: 'brand',
+                status: 'done',
+              },
+            ];
+  function filterStatus(next: string) {
+    setStatus(next);
+    if (view === 'pvApprovals')
+      setTab(next === 'approved' || next === 'returned' ? 'history' : 'pending');
+  }
+  const statuses = showingReady
+    ? [{ value: 'ready', label: 'Approval lengkap' }]
+    : view === 'pvApprovals'
+      ? [
+          { value: 'pending', label: 'Menunggu saya' },
+          { value: 'approved', label: 'Saya setujui' },
+          { value: 'returned', label: 'Saya kembalikan' },
+        ]
+      : (view === 'pvRequests'
+          ? ['draft', 'waiting', 'checker', 'head', 'director', 'eligible', 'ready', 'returned']
+          : view === 'pvPayments'
+            ? ['processing', 'done']
+            : ['approval', 'returned', 'processing', 'done']
+        ).map((value) => ({
+          value,
+          label:
+            value === 'waiting'
+              ? 'Menunggu persetujuan'
+              : value === 'eligible'
+                ? 'Siap disusun ke PV List'
+                : statusLabels[value],
+        }));
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      {storageError && (
+        <Alert variant="destructive">
+          <AlertDescription>{storageError}</AlertDescription>
+        </Alert>
+      )}
+      <div className="page-heading flex flex-wrap items-center justify-between gap-5">
+        <div>
+          <h1>
+            {isDetail
+              ? ((selectedVoucher ? selectedVoucher.number : undefined) ??
+                (selectedList ? selectedList.number : undefined) ??
+                'Rincian dokumen')
+              : pvMenuLabels[view]}
+          </h1>
+          <p>{descriptions[view]}</p>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          {!isDetail && view === 'pvRequests' && (
+            <Button disabled={!canCreate} onClick={() => setEditor('new')}>
+              <FilePlus2 data-icon="inline-start" />
+              Buat pengajuan
+            </Button>
+          )}
+          {!isDetail && view === 'pvLists' && (
+            <Button disabled={!canBuild} onClick={() => setBuilder('new')}>
+              <Layers3 data-icon="inline-start" />
+              Buat PV List
+            </Button>
+          )}
+        </div>
+      </div>
+      {!scope.length && (
+        <Alert variant="warning">
+          <AlertDescription>
+            Anda belum memiliki penugasan untuk peran ini. Atur penugasan PT dan peran Payment
+            Voucher melalui User Management.
+          </AlertDescription>
+        </Alert>
+      )}
+      {isDetail ? (
+        <>
+          <Button variant="ghost" className="self-start" onClick={back}>
+            <ArrowLeft data-icon="inline-start" />
+            Kembali ke {pvMenuLabels[view]}
+          </Button>
+          {selectedVoucher ? (
+            <VoucherDetail
+              key={`${selectedVoucher.id}:${selectedVoucher.version}`}
+              voucher={selectedVoucher}
+              onEdit={() => setEditor(selectedVoucher)}
+              onDecide={(returning) => openDecision(selectedVoucher.id, 'voucher', returning)}
+            />
+          ) : selectedList ? (
+            <ListDetail
+              list={selectedList}
+              onDecide={(returning) => openDecision(selectedList.id, 'list', returning)}
+              onRevise={() => setBuilder(selectedList)}
+              onComplete={() => setCompleting(selectedList)}
+              onVoucher={(voucher, trigger) => setPeek({ voucher, trigger })}
+            />
+          ) : (
+            <NoRows
+              title="Dokumen tidak tersedia"
+              description="Dokumen ini tidak ditemukan atau akun Anda tidak memiliki akses."
+            />
+          )}
+        </>
+      ) : (
+        <PVListWorkspace
+          enabled={view === 'pvLists'}
+          value={listTab}
+          onChange={(value) => {
+            setListTab(value);
+            setStatus('all');
+            setFrom('');
+            setTo('');
+          }}
+        >
+          <div
+            className="grid grid-cols-1 gap-3 lg:grid-cols-3"
+            aria-label="Ringkasan Payment Voucher"
+          >
+            {stats.map((item) => (
+              <SummaryFilterCard
+                key={item.label}
+                label={item.label}
+                value={item.value}
+                displayValue={item.displayValue}
+                hint={item.hint}
+                icon={item.icon}
+                tone={item.tone}
+                active={status !== 'all' && status === item.status}
+                loading={refreshing}
+                controls="pv-document-list"
+                onSelect={() => filterStatus(status === item.status ? 'all' : item.status)}
+              />
+            ))}
+          </div>
+          {view === 'pvApprovals' && (
+            <PurchaseSyncQueue
+              vouchers={state.vouchers.filter(
+                (voucher) =>
+                  voucher.status === 'ready' &&
+                  voucher.purchaseSync &&
+                  voucher.purchaseSync.status !== 'synced' &&
+                  directory.some(
+                    (person) =>
+                      person.role === 'checker' && person.companyIds.includes(voucher.companyId),
+                  ),
+              )}
+              onOpen={open}
+            />
+          )}
+          <Card id="pv-document-list" className="min-w-0 overflow-hidden" aria-busy={refreshing}>
+            <CardHeader className="flex-wrap items-start gap-4">
+              <div className="min-w-0 flex-1 basis-56">
+                <CardTitle>
+                  {showingReady
+                    ? 'PV siap disusun'
+                    : view === 'pvApprovals'
+                      ? 'Tugas persetujuan'
+                      : view === 'pvRequests'
+                        ? 'Daftar pengajuan'
+                        : view === 'pvPayments'
+                          ? 'Daftar proses pembayaran'
+                          : 'Daftar PV List'}
+                </CardTitle>
+                <CardDescription>
+                  {showingReady
+                    ? 'PV dengan approval lengkap yang belum dimasukkan ke PV List. Kelompokkan berdasarkan PT untuk menyusun daftar pembayaran.'
+                    : view === 'pvApprovals'
+                      ? `Tugas untuk ${actor.name} sesuai penugasan dan perusahaan.`
+                      : view === 'pvLists'
+                        ? 'Satu daftar untuk satu PT. Setiap PV hanya berada dalam satu daftar.'
+                        : 'Buka rincian untuk melihat dokumen, PIC, dan riwayat status.'}
+                </CardDescription>
+              </div>
+              <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+                {view === 'pvLists' && (
+                  <TabsList variant="pill" aria-label="Daftar pembayaran" className="max-w-full">
+                    <TabsTrigger value="lists" aria-label="Daftar PV List">
+                      Daftar PV List <TabsCount>{lists.length}</TabsCount>
+                    </TabsTrigger>
+                    <TabsTrigger value="ready" aria-label="PV siap disusun">
+                      PV siap disusun <TabsCount>{readyVouchers.length}</TabsCount>
+                    </TabsTrigger>
+                  </TabsList>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={refreshing}
+                  onClick={async () => {
+                    setRefreshing(true);
+                    try {
+                      await reload();
+                    } finally {
+                      setRefreshing(false);
+                    }
+                  }}
+                >
+                  <RefreshCw data-icon="inline-start" />
+                  Muat ulang
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4 px-0 pb-0">
+              <PVListPanel enabled={view === 'pvLists'} value={listTab}>
+                <PVListFilters
+                  search={search}
+                  company={company}
+                  status={status}
+                  from={from}
+                  to={to}
+                  companies={companies.filter((company) => companyIds.has(company.id))}
+                  statuses={statuses}
+                  onSearch={setSearch}
+                  onCompany={setCompany}
+                  onStatus={filterStatus}
+                  onPeriod={(range) => {
+                    setFrom(range.dateFrom);
+                    setTo(range.dateTo);
+                  }}
+                  periodLabel={
+                    view === 'pvRequests' || showingReady
+                      ? 'Periode pengajuan'
+                      : view === 'pvApprovals'
+                        ? 'Periode dokumen'
+                        : 'Periode pembuatan PV List'
+                  }
+                />
+                <p className="m-0 px-5 text-xs text-muted-foreground">
+                  Ringkasan mengikuti pencarian, perusahaan, dan periode. Filter status berlaku pada
+                  daftar.
+                </p>
+                {view === 'pvApprovals' ? (
+                  <Tabs
+                    value={tab}
+                    onValueChange={(value) => {
+                      setTab(value);
+                      setStatus('all');
+                    }}
+                  >
+                    <TabsList className="mx-5 self-start">
+                      <TabsTrigger value="pending">Menunggu saya</TabsTrigger>
+                      <TabsTrigger value="history">Riwayat saya</TabsTrigger>
+                    </TabsList>
+                    {['pending', 'history'].map((value) => (
+                      <TabsContent key={value} value={value}>
+                        <div className="overflow-x-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Dokumen</TableHead>
+                                <TableHead>Perusahaan</TableHead>
+                                <TableHead>Nilai pengajuan</TableHead>
+                                <TableHead>Status</TableHead>
+                                <TableHead>
+                                  <span className="sr-only">Aksi</span>
+                                </TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {visibleTasks.map((item) => (
+                                <TableRow key={`${item.kind}:${item.id}:${item.approval.role}`}>
+                                  <TableCell>
+                                    <strong className="block text-sm">{item.number}</strong>
+                                    <span className="mt-1 block text-xs text-muted-foreground">
+                                      {item.kind === 'list' ? 'PV List / ' : ''}
+                                      {item.label} / {roleNames[item.approval.role]}
+                                    </span>
+                                  </TableCell>
+                                  <TableCell>
+                                    <Company id={item.companyId} />
+                                  </TableCell>
+                                  <TableCell className="whitespace-nowrap font-medium tabular-nums">
+                                    {item.amountLabel}
+                                  </TableCell>
+                                  <TableCell>
+                                    <Badge
+                                      variant={
+                                        item.approval?.status === 'approved'
+                                          ? 'success'
+                                          : item.approval?.status === 'returned'
+                                            ? 'destructive'
+                                            : 'warning'
+                                      }
+                                    >
+                                      {item.approval?.status === 'approved'
+                                        ? 'Saya setujui'
+                                        : item.approval?.status === 'returned'
+                                          ? 'Saya kembalikan'
+                                          : 'Menunggu saya'}
+                                    </Badge>
+                                  </TableCell>
+                                  <TableCell>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => open(item.id)}
+                                    >
+                                      Review
+                                      <ArrowRight data-icon="inline-end" />
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                        {!visibleTasks.length && (
+                          <NoRows
+                            title={
+                              tab === 'pending'
+                                ? 'Tidak ada tugas approval'
+                                : 'Belum ada riwayat persetujuan'
+                            }
+                            description={
+                              search
+                                ? 'Coba gunakan pencarian atau filter yang lain.'
+                                : 'Tugas akan muncul sesuai PIC, PT, dan tahapan persetujuannya.'
+                            }
+                          />
+                        )}
+                      </TabsContent>
+                    ))}
+                  </Tabs>
+                ) : view === 'pvRequests' || showingReady ? (
+                  <>
+                    <div className="overflow-x-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>PV / Vendor</TableHead>
+                            <TableHead>Perusahaan</TableHead>
+                            <TableHead>Nilai pengajuan</TableHead>
+                            <TableHead>Persetujuan</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead>
+                              <span className="sr-only">Aksi</span>
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {voucherRows.map((item) => (
+                            <TableRow key={item.id}>
+                              <TableCell>
+                                <strong className="block text-sm">{item.vendor}</strong>
+                                <span className="mt-1 block text-xs text-muted-foreground">
+                                  Ref {item.referenceNumber ?? '—'} / {item.number}
+                                </span>
+                                <span className="mt-1 block text-xs text-muted-foreground">
+                                  {voucherInvoices(item).length} invoice / {item.invoiceNumber}
+                                </span>
+                              </TableCell>
+                              <TableCell>
+                                <Company id={item.companyId} />
+                                <span className="mt-1 block text-xs text-muted-foreground">
+                                  {item.department}
+                                </span>
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap font-medium tabular-nums">
+                                {pvMoney(item.total, currencyOf(item))}
+                              </TableCell>
+                              <TableCell>
+                                <div
+                                  className="flex gap-1"
+                                  aria-label={`${item.approvals.filter((step) => step.status === 'approved').length} dari ${item.approvals.length} tanda tangan`}
+                                >
+                                  {item.approvals.map((step) => (
+                                    <span
+                                      key={step.role}
+                                      title={`${roleNames[step.role]}: ${step.name} / ${step.status}`}
+                                      className={cn(
+                                        'flex size-7 items-center justify-center rounded-full border text-[10px]',
+                                        step.status === 'approved'
+                                          ? 'border-success-foreground/20 bg-success-soft text-success-foreground'
+                                          : step.status === 'returned'
+                                            ? 'border-destructive/20 bg-destructive/10 text-destructive'
+                                            : 'border-border bg-muted text-muted-foreground',
+                                      )}
+                                    >
+                                      {step.status === 'approved' ? (
+                                        <Check className="size-3" />
+                                      ) : (
+                                        step.name
+                                          .split(' ')
+                                          .map((value) => value[0])
+                                          .slice(0, 2)
+                                          .join('')
+                                      )}
+                                    </span>
+                                  ))}
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Status value={item.status} />
+                                  {showingReady && <PurchaseSyncBadge sync={item.purchaseSync} />}
+                                  <VoucherProcessStatus
+                                    status={
+                                      item.payment?.status ??
+                                      state.lists.find((list) => list.voucherIds.includes(item.id))
+                                        ?.status
+                                    }
+                                  />
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                <Button variant="outline" size="sm" onClick={() => open(item.id)}>
+                                  Rincian
+                                  <ArrowRight data-icon="inline-end" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    {!voucherRows.length && (
+                      <NoRows
+                        title={
+                          showingReady
+                            ? 'Belum ada PV siap disusun'
+                            : 'Tidak ada pengajuan yang sesuai'
+                        }
+                        description={
+                          showingReady
+                            ? 'PV akan muncul setelah approval lengkap dan selama belum masuk PV List. Coba periksa pencarian, perusahaan, atau periode.'
+                            : 'Coba pencarian lain atau buat pengajuan baru.'
+                        }
+                      />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>PV List</TableHead>
+                            <TableHead>Perusahaan</TableHead>
+                            <TableHead>Total</TableHead>
+                            <TableHead>Admin PV List</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead>
+                              <span className="sr-only">Aksi</span>
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {listRows.map((item) => (
+                            <TableRow key={item.id}>
+                              <TableCell>
+                                <strong className="block text-sm">{item.number}</strong>
+                                <span className="mt-1 block text-xs text-muted-foreground">
+                                  {item.voucherIds.length} pengajuan / {dateOnly(item.createdAt)}
+                                </span>
+                              </TableCell>
+                              <TableCell>
+                                <Company id={item.companyId} />
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap font-medium tabular-nums">
+                                {totalsLabel(
+                                  state.vouchers.filter((voucher) =>
+                                    item.voucherIds.includes(voucher.id),
+                                  ),
+                                )}
+                              </TableCell>
+                              <TableCell className="text-sm">{item.checkedBy}</TableCell>
+                              <TableCell>
+                                <Status value={item.status} />
+                              </TableCell>
+                              <TableCell>
+                                <Button variant="outline" size="sm" onClick={() => open(item.id)}>
+                                  Rincian
+                                  <ArrowRight data-icon="inline-end" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    {!listRows.length && (
+                      <NoRows
+                        title={
+                          view === 'pvPayments'
+                            ? 'Belum ada proses pembayaran'
+                            : 'Belum ada PV List yang sesuai'
+                        }
+                        description={
+                          view === 'pvPayments'
+                            ? 'Pembayaran masuk ke sini setelah Direktur dan Services menyetujui PV List.'
+                            : 'Pilih PT dan susun PV yang sudah ditandatangani lengkap.'
+                        }
+                      />
+                    )}
+                  </>
+                )}
+                <div className="border-t border-border px-5 py-4 text-xs text-muted-foreground">
+                  {view === 'pvApprovals'
+                    ? visibleTasks.length
+                    : view === 'pvRequests' || showingReady
+                      ? voucherRows.length
+                      : listRows.length}{' '}
+                  dokumen
+                </div>
+              </PVListPanel>
+            </CardContent>
+          </Card>
+        </PVListWorkspace>
+      )}
+      {editor && (
+        <VoucherEditor
+          previous={editor === 'new' ? undefined : editor}
+          onClose={() => setEditor(null)}
+          onSaved={(id) => {
+            setEditor(null);
+            open(id);
+            toast.success('Pengajuan tersimpan.');
+          }}
+        />
+      )}
+      {builder && (
+        <ListBuilder
+          previous={builder === 'new' ? undefined : builder}
+          onClose={() => setBuilder(null)}
+          onSaved={(id) => {
+            setBuilder(null);
+            open(id);
+            toast.success('PV List diajukan.');
+          }}
+        />
+      )}
+      {decision && <DecisionDialog {...decision} onClose={() => setDecision(null)} />}
+      {completing && <CompletePayment list={completing} onClose={() => setCompleting(null)} />}
+      {peek && (
+        <VoucherPreviewDialog
+          key={peek.voucher.id}
+          voucher={state.vouchers.find((item) => item.id === peek.voucher.id) ?? peek.voucher}
+          trigger={peek.trigger}
+          onClosed={() => setPeek(null)}
+        />
+      )}
+    </div>
+  );
+}
+function PVListWorkspace({
+  enabled,
+  value,
+  onChange,
+  children,
+}: {
+  enabled: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  if (!enabled) return <>{children}</>;
+  return (
+    <Tabs value={value} onValueChange={onChange} className="min-w-0 gap-6">
+      {children}
+    </Tabs>
+  );
+}
+function PVListPanel({
+  enabled,
+  value,
+  children,
+}: {
+  enabled: boolean;
+  value: string;
+  children: ReactNode;
+}) {
+  if (!enabled) return <>{children}</>;
+  return (
+    <TabsContent value={value} className="flex min-w-0 flex-col gap-4">
+      {children}
+    </TabsContent>
+  );
+}
+function NoRows({ title, description }: { title: string; description: string }) {
+  return (
+    <Empty className="py-12">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <FileCheck2 />
+        </EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+function VoucherDetail({
+  voucher,
+  onEdit,
+  onDecide,
+}: {
+  voucher: Voucher;
+  onEdit: () => void;
+  onDecide: (returning: boolean) => void;
+}) {
+  const { directory, state, saving } = usePaymentVoucher();
+  const { canAccess } = useWorkspace();
+  const requester = directory.find(
+    (person) => person.role === 'requester' && person.companyIds.includes(voucher.companyId),
+  );
+  const person = voucherApprovalPerson(voucher, directory);
+  const canEdit =
+    canAccess('pvRequests') &&
+    requester?.id === voucher.requesterId &&
+    ['draft', 'returned'].includes(voucher.status);
+  const pending = !!person && canAccess('pvApprovals');
+  const isChecker = person?.role === 'checker';
+  const [purchaseDirty, setPurchaseDirty] = useState(false);
+  const [confirmedRevision, setConfirmedRevision] = useState<number | null>(null);
+  const reviewRevision = voucher.purchaseRevision ?? 0;
+  const canConfirm =
+    !saving &&
+    (!(voucher.purchaseHeader || voucher.purchaseReview) ||
+      (!purchaseDirty && !!voucher.purchaseReview));
+  const confirmed = confirmedRevision === reviewRevision && canConfirm;
+  const onPurchaseDirtyChange = useCallback((dirty: boolean) => {
+    setPurchaseDirty(dirty);
+    if (dirty) setConfirmedRevision(null);
+  }, []);
+  return (
+    <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col gap-5">
+        {!voucher.approvals.some((item) => item.role === 'checker') &&
+          !state.lists.some((list) => list.voucherIds.includes(voucher.id)) &&
+          ['head', 'director', 'ready'].includes(voucher.status) && (
+            <Alert variant="info">
+              <AlertDescription>
+                Pengajuan ini menggunakan alur sebelumnya. Pengajuan baru dan pengajuan ulang
+                dimulai dari pemeriksaan Checked by.
+              </AlertDescription>
+            </Alert>
+          )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Status value={voucher.status} />
+            <VoucherProcessStatus
+              status={
+                voucher.payment?.status ??
+                state.lists.find((list) => list.voucherIds.includes(voucher.id))?.status
+              }
+            />
+            <Badge variant="outline">Versi {voucher.version}</Badge>
+            <Company id={voucher.companyId} />
+          </div>
+          {canEdit && (
+            <Button onClick={onEdit}>
+              {voucher.status === 'returned' ? 'Perbaiki & ajukan kembali' : 'Edit draft'}
+            </Button>
+          )}
+        </div>
+        <Tabs defaultValue="voucher">
+          <TabsList>
+            <TabsTrigger value="voucher">Payment Voucher</TabsTrigger>
+            <TabsTrigger value="invoice">Invoice sumber</TabsTrigger>
+            <TabsTrigger value="purchase">Faktur Pembelian</TabsTrigger>
+          </TabsList>
+          <TabsContent value="voucher">
+            <VoucherDocument voucher={voucher} />
+          </TabsContent>
+          <TabsContent value="invoice">
+            <VoucherInvoices voucher={voucher} />
+          </TabsContent>
+          <TabsContent value="purchase" forceMount className="data-[state=inactive]:hidden">
+            <PurchaseReviewPanel
+              key={`${voucher.id}:${voucher.version}:${voucher.purchaseRevision ?? 0}`}
+              voucher={voucher}
+              onDirtyChange={onPurchaseDirtyChange}
+            />
+          </TabsContent>
+        </Tabs>
+        {pending && (
+          <Card>
+            <CardContent className="flex flex-col items-stretch gap-4 pt-5 pb-5">
+              {isChecker && (
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id="pv-checker-reviewed"
+                    checked={confirmed}
+                    disabled={!canConfirm}
+                    onCheckedChange={(value) =>
+                      setConfirmedRevision(value === true ? reviewRevision : null)
+                    }
+                  />
+                  <div>
+                    <FieldLabel htmlFor="pv-checker-reviewed">
+                      Saya telah memeriksa dan memastikan rincian PV serta Faktur Pembelian sudah
+                      sesuai.
+                    </FieldLabel>
+                    {!canConfirm && (
+                      <FieldDescription>
+                        Simpan pemeriksaan Faktur Pembelian terlebih dahulu sebelum memberikan
+                        persetujuan.
+                      </FieldDescription>
+                    )}
+                  </div>
+                </Field>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <strong className="text-sm">Menunggu keputusan Anda</strong>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {person.name} / {roleNames[person.role]}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => onDecide(true)}>
+                    <CornerUpLeft data-icon="inline-start" />
+                    Kembalikan
+                  </Button>
+                  <Button
+                    disabled={saving || (isChecker && !confirmed)}
+                    onClick={() => onDecide(false)}
+                  >
+                    <FileCheck2 data-icon="inline-start" />
+                    Tanda tangani & setujui
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+      <aside className="flex min-w-0 flex-col gap-5">
+        <ApprovalTracking
+          items={voucher.approvals}
+          history={voucher.history}
+          documentNumber={voucher.number}
+          version={voucher.version}
+        />
+      </aside>
+    </div>
+  );
+}
+function ListDetail({
+  list,
+  onDecide,
+  onRevise,
+  onComplete,
+  onVoucher,
+}: {
+  list: PVList;
+  onDecide: (returning: boolean) => void;
+  onRevise: () => void;
+  onComplete: () => void;
+  onVoucher: (voucher: Voucher, trigger: HTMLButtonElement) => void;
+}) {
+  const { state, directory, companies } = usePaymentVoucher();
+  const { canAccess } = useWorkspace();
+  const rows = state.vouchers.filter((item) => list.voucherIds.includes(item.id));
+  const person = listApprovalPerson(list, directory);
+  const services = directory.find(
+    (person) => person.role === 'services' && person.companyIds.includes(list.companyId),
+  );
+  const finance = directory.find(
+    (person) => person.role === 'finance' && person.companyIds.includes(list.companyId),
+  );
+  const canApprove = !!person && canAccess('pvApprovals');
+  const canComplete =
+    canAccess('pvPayments') &&
+    list.status === 'processing' &&
+    !!services &&
+    list.approvals.some(
+      (item) =>
+        item.role === 'services' && item.personId === services.id && item.status === 'approved',
+    );
+  const canRevise =
+    canAccess('pvLists') && list.status === 'returned' && finance?.id === list.checkedById;
+  return (
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="flex min-w-0 flex-col gap-5">
+        <PVListSummary
+          list={list}
+          vouchers={rows}
+          companyName={companies.find((company) => company.id === list.companyId)?.name}
+          status={<Status value={list.status} />}
+          approvalPerson={canApprove ? person : undefined}
+          actions={
+            canApprove || canRevise || canComplete || list.proofId ? (
+              <>
+                {canApprove && (
+                  <>
+                    <Button variant="outline" onClick={() => onDecide(true)}>
+                      <CornerUpLeft data-icon="inline-start" />
+                      Kembalikan
+                    </Button>
+                    <Button onClick={() => onDecide(false)}>
+                      <FileCheck2 data-icon="inline-start" />
+                      Tanda tangani &amp; setujui
+                    </Button>
+                  </>
+                )}
+                {list.proofId && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      void downloadProof(list.proofId!, list.proof ?? 'Bukti pembayaran').catch(
+                        (error) =>
+                          toast.error(
+                            error instanceof Error ? error.message : 'Bukti belum dapat diunduh.',
+                          ),
+                      );
+                    }}
+                  >
+                    Unduh bukti pembayaran
+                  </Button>
+                )}
+                {canRevise && <Button onClick={onRevise}>Revisi PV List</Button>}
+                {canComplete && (
+                  <Button onClick={onComplete}>
+                    <CheckCheck data-icon="inline-start" />
+                    Tandai Selesai
+                  </Button>
+                )}
+              </>
+            ) : undefined
+          }
+        />
+        <PVListDocument list={list} vouchers={rows} onVoucher={onVoucher} />
+        <Alert variant={list.status === 'done' ? 'success' : 'info'} role="status">
+          <AlertDescription>
+            {list.status === 'approval'
+              ? 'Approval Direktur dan Services berjalan paralel. Keduanya harus menyetujui sebelum pembayaran masuk status Proses.'
+              : list.status === 'processing'
+                ? 'Approval lengkap. Proses transfer dilakukan di luar sistem; PIC Services menandai Selesai setelah pembayaran selesai.'
+                : list.status === 'done'
+                  ? `Pembayaran telah ditandai Selesai.${list.proof ? ` Bukti tercatat: ${list.proof}` : ' Tidak ada bukti pembayaran terlampir.'}`
+                  : 'PV List dikembalikan ke Admin PV List untuk diperbaiki dan diajukan kembali.'}
+          </AlertDescription>
+        </Alert>
+      </div>
+      <aside className="flex flex-col gap-5">
+        <ApprovalTracking
+          items={list.approvals}
+          history={list.history}
+          documentNumber={list.number}
+          version={list.version}
+        />
+      </aside>
+    </div>
+  );
+}
