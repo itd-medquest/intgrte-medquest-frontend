@@ -16,7 +16,7 @@ const goodsItems = ['LABEL SERAQU ANTI-A', 'LABEL SERAQU ANTI-B', 'LABEL SERAQU 
 );
 
 for (const mobile of [false, true])
-  test(`itemized multi-invoice PV keeps negative withholding and omits zero VAT through draft reload (${mobile ? 'mobile' : 'desktop'})`, async ({
+  test(`itemized multi-file PV keeps negative withholding and omits zero VAT through draft reload (${mobile ? 'mobile' : 'desktop'})`, async ({
     page,
   }) => {
     const f = await paymentVoucherAPI(page);
@@ -31,7 +31,7 @@ for (const mobile of [false, true])
           invoices: [
             {
               vendor: 'PT CONTOH VENDOR',
-              invoiceNumber: `INV-${reads}`,
+              invoiceNumber: 'INV-001',
               date: '2026-10-28',
               dueDate: '2026-11-17',
               description: first ? 'Jasa keamanan; Management Fee 8%' : 'Pembelian label',
@@ -56,6 +56,7 @@ for (const mobile of [false, true])
     );
     const dialog = page.getByRole('dialog', { name: 'Konfirmasi Payment Voucher', exact: true });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Mata uang PV', { exact: true })).toHaveText('Rp — Rupiah');
     await expect(dialog.locator('article').locator('..')).toHaveCSS('border-radius', '0px');
     const items = [...securityItems, ...goodsItems];
     await expect(dialog.getByLabel(/^Description Recorded baris/)).toHaveCount(7);
@@ -105,8 +106,8 @@ for (const mobile of [false, true])
     });
     expect(f.commands[0].body.invoices).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ items: securityItems }),
-        expect.objectContaining({ items: goodsItems }),
+        expect.objectContaining({ items: securityItems, currency: 'IDR' }),
+        expect.objectContaining({ items: goodsItems, currency: 'IDR' }),
       ]),
     );
     await page.reload();

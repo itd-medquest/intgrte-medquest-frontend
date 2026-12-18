@@ -52,7 +52,7 @@ for (const mobile of [false, true])
     await page.getByRole('menuitem', { name: 'Akun Saya', exact: true }).click();
     await expect(page).toHaveURL(/\/command\/account$/);
     await expect(
-      page.getByRole('heading', { name: 'Keamanan akun Anda.', exact: true }),
+      page.getByRole('heading', { name: 'Profil dan keamanan akun Anda.', exact: true }),
     ).toBeVisible();
     expect(f.reads.filter((path) => path === '/dashboard')).toHaveLength(beforeDashboard);
     await page.goBack();

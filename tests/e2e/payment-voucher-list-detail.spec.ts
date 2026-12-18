@@ -1,7 +1,81 @@
-import { expect, test } from '@playwright/test';
+import jsQR from 'jsqr';
+import { expect, test, type Locator } from '@playwright/test';
+import { confirmPVChecker } from '../helpers/confirm-pv-checker';
 import { paymentVoucherAPI } from '../helpers/payment-voucher-api';
 import type { PVList, Voucher } from '../../src/features/payment-voucher/types';
 import type { Currency } from '../../src/features/payment-voucher/lib/currency';
+
+async function checkSignatureQR(image: Locator, url: string, branded = true) {
+  await expect(image).toBeVisible();
+  const screenshot = await image.screenshot({ animations: 'disabled' });
+  const { pixels, width, height } = await image.evaluate(async (_, data) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + data;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    const width = (canvas.width = img.width);
+    const height = (canvas.height = img.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    ctx.drawImage(img, 0, 0);
+    const pixels = Array.from(ctx.getImageData(0, 0, width, height).data);
+    return { pixels, width, height };
+  }, screenshot.toString('base64'));
+  expect(jsQR(new Uint8ClampedArray(pixels), width, height)?.data).toBe(url);
+  const logoPixels = pixels.filter(
+    (red, i) => i % 4 === 0 && red > 220 && pixels[i + 1] > 175 && pixels[i + 2] < 140,
+  );
+  if (!branded) {
+    expect(logoPixels).toHaveLength(0);
+    return;
+  }
+  expect(logoPixels.length).toBeGreaterThan(width * height * 0.004);
+  // Transparent areas around the yellow strokes should stay white.
+  const center = pixels.filter((_, i) => {
+    const pixel = i / 4;
+    return (
+      i % 4 === 0 &&
+      Math.abs((pixel % width) - width / 2) < width * 0.06 &&
+      Math.abs(Math.floor(pixel / width) - height / 2) < height * 0.06
+    );
+  });
+  expect(Math.min(...center)).toBeGreaterThan(200);
+}
+
+test('signature QR scans to the original verification URL in PV, PV List and proof', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  const id = '12345678-1234-4234-8234-123456789012';
+  const url = 'https://example.org/payment-voucher/verify/11111111-1111-4111-8111-111111111111';
+  const pv = voucher('0001', 'IDR', 40098123);
+  pv.id = id;
+  const proof = { signature: { method: 'qr' as const }, verificationUrl: url };
+  pv.approvals[0] = { ...pv.approvals[0], ...proof };
+  f.state.vouchers = [pv];
+  const batch = list([pv]);
+  batch.approvals = batch.approvals.map((item) =>
+    item.role === 'services' ? { ...item, ...proof, status: 'approved' } : item,
+  );
+  f.state.lists = [batch];
+  await page.goto('/easyrecap/payment-voucher/pv-list?id=pvl-real');
+  await checkSignatureQR(page.locator('img[data-qr]'), url);
+  await page.getByRole('button', { name: 'Lihat PV', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: pv.number, exact: true });
+  await expect(dialog.locator('img[data-qr]')).toHaveCount(2);
+  await checkSignatureQR(dialog.locator('img[data-qr]').first(), url + '?pv=' + id);
+  await checkSignatureQR(dialog.locator('img[data-qr]').last(), url);
+  await dialog.getByRole('button', { name: 'Tutup', exact: true }).click();
+  await page.getByRole('button', { name: 'Lihat tanda tangan' }).last().click();
+  await checkSignatureQR(page.getByAltText('QR verifikasi persetujuan'), url);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkSignatureQR(page.locator('img[data-qr]'), url);
+
+  await page.route('**/branding/intgrte-logogram.png', (route) => route.abort());
+  await page.reload();
+  await checkSignatureQR(page.locator('img[data-qr]'), url, false);
+});
 
 for (const mobile of [false, true])
   for (const reduced of [false, true]) {
@@ -172,17 +246,19 @@ for (const dark of [false, true])
           voucher('0002', 'USD', 424.1),
           voucher('0003', 'EUR', 12.34),
           voucher('0004', 'GBP', 9.5),
+          voucher('0005', 'CNY', 1234.56),
         );
       f.state.lists = [list(f.state.vouchers)];
       await page.goto('/easyrecap/payment-voucher/approval?id=pvl-real');
       const summary = page.getByRole('region', { name: 'Rincian PV List', exact: true });
       await expect(summary).toContainText('PT Operasional');
       await expect(summary).toContainText('9 Des 2026');
-      await expect(summary).toContainText('40.098.123');
+      await expect(summary.getByText('Rp', { exact: true })).toBeVisible();
+      await expect(summary).toContainText(/Rp\s*40\.098\.123/);
       await expect(summary).toContainText('Menunggu keputusan Anda');
       await expect(summary).not.toContainText('Tidak ada catatan tambahan');
       if (dark !== mobile) {
-        for (const amount of ['424,10', '12,34', '9,50'])
+        for (const amount of ['424,10', '12,34', '9,50', '1.234,56'])
           await expect(summary).toContainText(amount);
       }
       for (const name of ['Kembalikan', 'Tanda tangani & setujui']) {
@@ -294,6 +370,7 @@ test('the active checker edits PV captions and all positions lock as soon as Che
   const f = await paymentVoucherAPI(page);
   const pv = voucher('0001', 'IDR', 40098123);
   pv.status = 'checker';
+  delete pv.purchaseSync;
   pv.approvals = (['requester', 'checker', 'head', 'director'] as const).map((role) => ({
     role,
     personId: 'routing-user',
@@ -312,6 +389,7 @@ test('the active checker edits PV captions and all positions lock as soon as Che
   await expect(table).toContainText('Engineering Manager');
   await page.reload();
   await expect(table).toContainText('Engineering Manager');
+  await confirmPVChecker(page);
   await page.getByRole('button', { name: 'Tanda tangani & setujui', exact: true }).click();
   const approval = page.getByRole('dialog', { name: 'Tanda tangani pengajuan PV', exact: true });
   await approval.getByLabel('Saya telah memeriksa rincian dan menyetujui dokumen ini.').check();

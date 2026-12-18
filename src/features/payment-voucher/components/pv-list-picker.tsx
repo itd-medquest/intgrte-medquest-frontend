@@ -29,7 +29,7 @@ export function PVListPicker({
       onClose={onClose}
       className="flex max-h-[90dvh] w-[min(1200px,calc(100vw-2rem))] flex-col overflow-hidden"
     >
-      <div className="intgrte-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-5">
+      <div className="intgrte-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-5 mobile:p-3">
         <p className="m-0 text-sm text-muted-foreground">
           PV yang sudah masuk tabel BCA/BNI tidak ditampilkan di sini. Pilihan baru masuk tabel{' '}
           {bank} setelah menekan Simpan.
@@ -54,7 +54,7 @@ export function PVListPicker({
           }}
         />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-popover p-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-popover p-5 mobile:p-3 mobile:gap-2">
         <span className="text-sm tabular-nums">
           {selected.length} PV ·{' '}
           {totalsLabel(vouchers.filter((voucher) => selected.includes(voucher.id)))}

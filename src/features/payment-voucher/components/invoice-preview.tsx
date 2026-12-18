@@ -38,16 +38,16 @@ export function InvoicePreview({ invoice, file }: { invoice: InvoiceLine; file?:
       <iframe
         src={url}
         title={`Pratinjau ${invoice.fileName}`}
-        className="h-[480px] w-full rounded-xl border border-border"
+        className="h-[var(--invoice-preview-height,80dvh)] w-full rounded-xl border border-border"
       />
     ) : (
       <img
         src={url}
         alt={`Invoice vendor ${invoice.fileName}`}
-        className="max-h-[480px] w-full rounded-xl object-contain"
+        className="max-h-[var(--invoice-preview-height,80dvh)] w-full rounded-xl object-contain"
       />
     );
-  if (!error) return <Skeleton className="h-120 w-full" />;
+  if (!error) return <Skeleton className="h-[var(--invoice-preview-height,80dvh)] w-full" />;
   return (
     <Alert variant="info">
       <AlertDescription>{error}</AlertDescription>

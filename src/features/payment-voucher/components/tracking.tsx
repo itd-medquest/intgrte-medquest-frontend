@@ -1,6 +1,6 @@
 ﻿'use client';
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+import { signatureQR } from '../lib/signature-qr';
 import { Check, Clock3, CornerUpLeft, FileCheck2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -173,7 +173,7 @@ function SignatureProof({
       setError('Bukti persetujuan belum tersedia.');
       return;
     }
-    QRCode.toDataURL(item.verificationUrl, { width: 240, margin: 2, errorCorrectionLevel: 'M' })
+    signatureQR(item.verificationUrl)
       .then((value) => {
         if (active) setQr(value);
       })

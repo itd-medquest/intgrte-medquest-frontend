@@ -52,6 +52,7 @@ for (const mobile of [false, true])
       ready('usd2', 212, 'USD'),
       ready('eur1', 30.45, 'EUR'),
       ready('gbp1', 40.12, 'GBP'),
+      ready('cny1', 1234.56, 'CNY'),
     ];
     await page.goto('/easyrecap/payment-voucher/pv-list');
     await page.getByRole('button', { name: 'Buat PV List', exact: true }).click();
@@ -71,13 +72,21 @@ for (const mobile of [false, true])
     await expect(
       choices.getByRole('checkbox', { name: 'Pilih Vendor p12 / PV/OP/2026/p12', exact: true }),
     ).toBeVisible();
-    await selectOption(selector.getByLabel('Mata uang', { exact: true }), 'USD');
+    const currencyFilter = selector.getByLabel('Mata uang', { exact: true });
+    await selectOption(currencyFilter, 'IDR');
+    await expect(currencyFilter).toHaveText('Rp');
+    await selectOption(currencyFilter, 'CNY');
+    await expect(choices.locator('tbody tr')).toHaveCount(1);
+    await choices
+      .getByRole('checkbox', { name: 'Pilih semua PV pada halaman ini', exact: true })
+      .check();
+    await selectOption(currencyFilter, 'USD');
     await choices
       .getByRole('checkbox', { name: 'Pilih semua PV pada halaman ini', exact: true })
       .check();
     await selectOption(selector.getByLabel('Mata uang', { exact: true }), 'all');
     await selectOption(selector.getByLabel('Status pilihan', { exact: true }), 'selected');
-    await expect(choices.locator('tbody tr')).toHaveCount(3);
+    await expect(choices.locator('tbody tr')).toHaveCount(4);
     await selector.screenshot({
       path: 'tmp/pv-large-selector-' + (mobile ? 'mobile' : 'desktop') + '.png',
     });
@@ -109,10 +118,15 @@ for (const mobile of [false, true])
     await picker.getByRole('button', { name: 'Simpan', exact: true }).click();
     const bca = dialog.getByRole('table', { name: 'PV List BCA', exact: true });
     const bni = dialog.getByRole('table', { name: 'PV List BNI', exact: true });
+    await expect(
+      bca.getByRole('row').filter({ hasText: 'Total Chinese Yuan (CNY)' }),
+    ).toContainText(/CNY\s*1\.234,56/);
     await expect(bca.getByRole('row').filter({ hasText: 'Total Dollar AS' })).toContainText(
       '424,10',
     );
-    await expect(bca.getByRole('row').filter({ hasText: 'Total Rupiah' })).toContainText('1.000');
+    await expect(bca.getByRole('row').filter({ hasText: 'Total Rupiah (Rp)' })).toContainText(
+      /Rp\s*1\.000/,
+    );
     await expect(bni.getByRole('row').filter({ hasText: 'Total Rupiah' })).toContainText('12.000');
     await expect(bca.locator('tbody td[rowspan="2"]')).toContainText('424,10');
     await expect(bca).toContainText('Bank Tujuan Lain');
@@ -136,6 +150,7 @@ for (const mobile of [false, true])
       p12: 'BNI',
       usd1: 'BCA',
       usd2: 'BCA',
+      cny1: 'BCA',
     });
     await expect(page).toHaveURL(/\?id=/);
     await page.reload();
@@ -177,64 +192,69 @@ for (const mobile of [false, true])
     expect(f.errors).toEqual([]);
   });
 
-test('upload rejects mixed invoice currencies and a same-currency foreign PV keeps decimals through draft reload', async ({
-  page,
-}) => {
-  const f = await paymentVoucherAPI(page);
-  let mixed = true;
-  await page.route('**/api/payment-vouchers/read-invoice', async (route) =>
-    route.fulfill({
-      json: {
-        sourceId: 'currency-source',
-        pageCount: 2,
-        invoices: ['USD', mixed ? 'IDR' : 'USD'].map((currency, index) => ({
-          currency,
-          vendor: 'Vendor US',
-          invoiceNumber: 'USD-001',
-          date: '2026-12-08',
-          dueDate: '2026-12-25',
-          description: `Subscription ${index + 1}`,
-          subtotal: currency === 'IDR' ? 1000 : 212.1,
-          tax: 0,
-          items: [
-            { description: `Subscription ${index + 1}`, amount: currency === 'IDR' ? 1000 : 212.1 },
-          ],
-          paidTo: { name: 'Vendor US', bank: 'Bank US', accountNumber: '0012345678' },
-          reading: { method: 'text', warnings: [] },
-        })),
-      },
-    }),
-  );
-  await page.goto('/easyrecap/payment-voucher/pengajuan');
-  await page.getByRole('button', { name: 'Buat pengajuan', exact: true }).click();
-  const file = {
-    name: 'foreign.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF synthetic'),
-  };
-  await page.getByLabel('Pilih invoice vendor').setInputFiles(file);
-  await expect(
-    page.getByRole('dialog').getByRole('alert').filter({ hasText: 'Invoice berbeda mata uang' }),
-  ).toContainText('berbeda mata uang tidak dapat digabung');
-  expect(f.commands).toHaveLength(0);
-  mixed = false;
-  await page.getByLabel('Pilih invoice vendor').setInputFiles(file);
-  const dialog = page.getByRole('dialog', { name: 'Konfirmasi Payment Voucher', exact: true });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Mata uang PV', { exact: true })).toContainText('USD');
-  await expect(dialog.getByRole('table', { name: 'Deskripsi dan amount PV' })).toContainText(
-    '424,20',
-  );
-  await dialog.getByRole('button', { name: 'Simpan draft', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  expect(f.commands[0].body.invoices).toEqual(
-    expect.arrayContaining([expect.objectContaining({ currency: 'USD', subtotal: 212.1 })]),
-  );
-  await expect(page).toHaveURL(/\?id=/);
-  await page.reload();
-  const doc = page.getByRole('article', { name: 'Dokumen PV/OP/2026/0001', exact: true });
-  await expect(doc).toContainText('USD');
-  await expect(doc).toContainText('424,20');
-  await expect(doc).not.toContainText('rupiah');
-  expect(f.errors).toEqual([]);
-});
+for (const code of ['USD', 'CNY'] as const)
+  test(`upload rejects mixed invoice currencies and a ${code} PV keeps decimals through draft reload`, async ({
+    page,
+  }) => {
+    const f = await paymentVoucherAPI(page);
+    let mixed = true;
+    await page.route('**/api/payment-vouchers/read-invoice', async (route) =>
+      route.fulfill({
+        json: {
+          sourceId: 'currency-source',
+          pageCount: 2,
+          invoices: [code, mixed ? 'IDR' : code].map((currency, index) => ({
+            currency,
+            vendor: 'Vendor US',
+            invoiceNumber: `${code}-001`,
+            date: '2026-12-08',
+            dueDate: '2026-12-25',
+            description: `Subscription ${index + 1}`,
+            subtotal: currency === 'IDR' ? 1000 : 212.1,
+            tax: 0,
+            items: [
+              {
+                description: `Subscription ${index + 1}`,
+                amount: currency === 'IDR' ? 1000 : 212.1,
+              },
+            ],
+            paidTo: { name: 'Vendor US', bank: 'Bank US', accountNumber: '0012345678' },
+            reading: { method: 'text', warnings: [] },
+          })),
+        },
+      }),
+    );
+    await page.goto('/easyrecap/payment-voucher/pengajuan');
+    await page.getByRole('button', { name: 'Buat pengajuan', exact: true }).click();
+    const file = {
+      name: 'foreign.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF synthetic'),
+    };
+    await page.getByLabel('Pilih invoice vendor').setInputFiles(file);
+    await expect(
+      page.getByRole('dialog').getByRole('alert').filter({ hasText: 'Invoice berbeda mata uang' }),
+    ).toContainText('berbeda mata uang tidak dapat digabung');
+    expect(f.commands).toHaveLength(0);
+    mixed = false;
+    await page.getByLabel('Pilih invoice vendor').setInputFiles(file);
+    const dialog = page.getByRole('dialog', { name: 'Konfirmasi Payment Voucher', exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Mata uang PV', { exact: true })).toContainText(code);
+    await expect(dialog.getByRole('table', { name: 'Deskripsi dan amount PV' })).toContainText(
+      '424,20',
+    );
+    await dialog.getByRole('button', { name: 'Simpan draft', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(f.commands[0].body.invoices).toEqual(
+      expect.arrayContaining([expect.objectContaining({ currency: code, subtotal: 212.1 })]),
+    );
+    await expect(page).toHaveURL(/\?id=/);
+    await page.reload();
+    const doc = page.getByRole('article', { name: 'Dokumen PV/OP/2026/0001', exact: true });
+    await expect(doc).toContainText(code);
+    await expect(doc).toContainText('424,20');
+    if (code === 'CNY') await expect(doc).toContainText('yuan dan dua puluh fen');
+    await expect(doc).not.toContainText('rupiah');
+    expect(f.errors).toEqual([]);
+  });

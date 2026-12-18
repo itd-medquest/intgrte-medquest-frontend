@@ -33,6 +33,7 @@ import { ImportDeliveryNotice } from './import-delivery-notice';
 import { AccurateMappingPanel } from './accurate-mapping-panel';
 import { ImportExceptionReview } from './import-exception-review';
 import { ImportValidationNotice } from './import-validation-notice';
+import { ImportRedemptionDialog } from './import-redemption-dialog';
 import { RedemptionNotice } from './redemption-notice';
 import { chargeableItems, isFullRedemption, isLocalOnlyInvoice } from '../utils/redemption';
 import { AddImportItem } from '@/features/easyrecap/imports/components/add-import-item';
@@ -114,6 +115,7 @@ export function ImportsView({
   const batch = routeBatchId && storedBatch?.id === routeBatchId ? storedBatch : null;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [confirmation, setConfirmation] = useState<{ id: string; version: number } | null>(null);
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reparseFileId, setReparseFileId] = useState<string | null>(null);
@@ -174,6 +176,7 @@ export function ImportsView({
   const [withException, setWithException] = useState(false);
   const [exceptionReason, setExceptionReason] = useState('');
   const [draftStatus, setDraftStatus] = useState('UNKNOWN');
+  const [redeemTarget, setRedeemTarget] = useState<{ rowId: string; itemId: string } | null>(null);
   const [previouslyReviewed, setPreviouslyReviewed] = useState(false);
   const [detailPage, setDetailPage] = useState(1);
   const [sourcePage, setSourcePage] = useState(1);
@@ -257,6 +260,7 @@ export function ImportsView({
     refreshBatch,
   );
   const eligible = batch?.rows.filter((r) => !r.errors.length && r.status !== 'CONFLICT') ?? [];
+  const differences = eligible.filter((row) => row.candidate.difference);
   const hasExceptionSubmission = eligible.some((row) => row.exceptionReview?.accepted);
   const duplicateCount = eligible.filter((r) => r.status === 'DUPLICATE').length;
   const localSaveCount = eligible.filter(
@@ -381,7 +385,38 @@ export function ImportsView({
       setBusy(false);
     }
   }
+  function submitReviewed() {
+    if (!batch || busy || !reviewed || !selection.length) return;
+    setConfirmation(null);
+    return action(async () => {
+      if (
+        hasExceptionSubmission &&
+        !window.confirm(
+          'Kirim invoice dengan catatan pemeriksaan? Alasan dan identitas pemeriksa tersimpan dalam audit.',
+        )
+      )
+        return;
+      const result = await submitBatch(batch.id, {
+        version: batch.version,
+        rowIds: selection,
+        accountingReviewed: true,
+        ...(differences.length ? { acceptedDifferences: differences.map((row) => row.id) } : {}),
+      });
+      setBatch(result);
+      setNotice(
+        newInvoiceCount
+          ? batch.mode === 'live'
+            ? 'Batch disubmit. Worker mengirim Faktur Penjualan ke Accurate.'
+            : 'Batch disubmit. Worker memproses invoice dalam simulasi.'
+          : localSaveCount
+            ? 'Invoice tersimpan lokal di intgrte. Tidak ada pengiriman ke Accurate.'
+            : 'Review batch selesai. Semua invoice sudah ada; tidak ada transaksi atau antrean baru dibuat.',
+      );
+      invalidateHistory();
+    });
+  }
   function adopt(next: Batch) {
+    setConfirmation(null);
     if (batch?.id !== next.id) setPage(1);
     setBatch(next);
     if (routeBatchId !== next.id) router.push(invoiceBatchPath(next.id));
@@ -1042,7 +1077,16 @@ export function ImportsView({
                               </span>
                             </TableCell>
                             <TableCell className="amount font-semibold whitespace-nowrap tabular-nums">
-                              {failedRead(row) ? 'Belum terbaca' : money(row.candidate.total)}
+                              {failedRead(row)
+                                ? 'Belum terbaca'
+                                : money(
+                                    row.candidate.difference?.source.total ?? row.candidate.total,
+                                  )}
+                              {!failedRead(row) && row.candidate.difference && (
+                                <span className="cell-sub mt-1 block text-xs font-normal text-muted-foreground">
+                                  Koreksi {money(row.candidate.total)}
+                                </span>
+                              )}
                             </TableCell>
                             <TableCell>
                               <span className="amount font-semibold whitespace-nowrap tabular-nums">
@@ -1096,6 +1140,11 @@ export function ImportsView({
                                       : ''}
                                   </p>
                                 </div>
+                              ) : row.candidate.difference && row.status !== 'DUPLICATE' ? (
+                                <Button variant="outline" size="sm" onClick={() => openDetail(row)}>
+                                  <AlertCircle data-icon="inline-start" />
+                                  Siap dengan catatan
+                                </Button>
                               ) : (
                                 <Badge variant={row.status === 'DUPLICATE' ? 'info' : 'success'}>
                                   {row.status === 'DUPLICATE' ? 'Sudah ada' : 'Valid'}
@@ -1192,6 +1241,14 @@ export function ImportsView({
                           </AlertDescription>
                         </Alert>
                       )}
+                      {differences.length > 0 && (
+                        <Alert variant="info" className="mb-4">
+                          <AlertDescription>
+                            {differences.length} invoice memiliki selisih. Centang pemeriksaan lalu
+                            klik Submit untuk meninjau selisih dan mengonfirmasi pengiriman.
+                          </AlertDescription>
+                        </Alert>
+                      )}
                       <label className="checkbox-label flex-row items-center gap-2 font-normal text-[11px]">
                         <Checkbox
                           checked={reviewed}
@@ -1203,7 +1260,10 @@ export function ImportsView({
                         />
                         <span>
                           Saya telah memeriksa item, diskon, pajak, pembayaran, status bisnis, dan
-                          total invoice yang akan diproses. Data sudah sesuai dengan dokumen sumber.
+                          total invoice yang akan diproses.{' '}
+                          {differences.length
+                            ? 'Saya akan mengonfirmasi selisih sebelum pengiriman.'
+                            : 'Data sudah sesuai dengan dokumen sumber.'}
                           {localSaveCount > 0 &&
                             ' Invoice tanpa item yang dikirim ke Accurate hanya disimpan di intgrte.'}
                         </span>
@@ -1236,31 +1296,9 @@ export function ImportsView({
                           className="button inline-flex items-center justify-center whitespace-nowrap primary"
                           disabled={busy || !reviewed || !selection.length}
                           onClick={() =>
-                            action(async () => {
-                              if (
-                                hasExceptionSubmission &&
-                                !window.confirm(
-                                  'Kirim invoice dengan catatan pemeriksaan? Alasan dan identitas pemeriksa tersimpan dalam audit.',
-                                )
-                              )
-                                return;
-                              const result = await submitBatch(batch.id, {
-                                version: batch.version,
-                                rowIds: selection,
-                                accountingReviewed: true,
-                              });
-                              setBatch(result);
-                              setNotice(
-                                newInvoiceCount
-                                  ? batch.mode === 'live'
-                                    ? 'Batch disubmit. Worker mengirim Faktur Penjualan ke Accurate.'
-                                    : 'Batch disubmit. Worker memproses invoice dalam simulasi.'
-                                  : localSaveCount
-                                    ? 'Invoice tersimpan lokal di intgrte. Tidak ada pengiriman ke Accurate.'
-                                    : 'Review batch selesai. Semua invoice sudah ada; tidak ada transaksi atau antrean baru dibuat.',
-                              );
-                              invalidateHistory();
-                            })
+                            differences.length
+                              ? setConfirmation({ id: batch.id, version: batch.version })
+                              : submitReviewed()
                           }
                           variant="default"
                         >
@@ -1330,6 +1368,59 @@ export function ImportsView({
           </div>
         </Modal>
       )}
+      {batch &&
+        confirmation?.id === batch.id &&
+        confirmation.version === batch.version &&
+        reviewed &&
+        differences.length > 0 && (
+          <Modal
+            title="Masih ada selisih dengan PDF"
+            onClose={() => setConfirmation(null)}
+            className="w-[min(620px,calc(100vw-2rem))]"
+          >
+            <div className="flex flex-col gap-4 p-5 text-sm">
+              <p>
+                {batch.mode === 'live' && newInvoiceCount > 0 && (
+                  <strong className="block mb-2">
+                    Yakin ingin mengirim faktur ke Accurate dengan nominal koreksi?
+                  </strong>
+                )}
+                Dengan memilih Ya, Anda mengonfirmasi pemeriksaan dan menyetujui nominal di bawah
+                ini. Pembayaran sumber tetap utuh. Intgrte menyimpan temuan, waktu, dan konfirmasi
+                Anda di catatan audit.
+              </p>
+              <div className="intgrte-scrollbar max-h-[45dvh] overflow-y-auto space-y-3">
+                {differences.map(({ id, candidate: c }) => (
+                  <section key={id} className="rounded-xl border border-border p-3 wrap-anywhere">
+                    <strong>{c.sourceInvoiceNumber || c.number}</strong>
+                    <p>
+                      PDF {money(c.difference!.source.total)} · Koreksi {money(c.total)} · Dibayar{' '}
+                      {money(c.totalPaid)}
+                    </p>
+                    <ul className="list-disc pl-5">
+                      {c.difference!.messages.map((message) => (
+                        <li key={message}>{message}</li>
+                      ))}
+                    </ul>
+                    {isLocalOnlyInvoice(c) && <p>Hanya disimpan di Intgrte.</p>}
+                  </section>
+                ))}
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="outline" onClick={() => setConfirmation(null)}>
+                  Batal
+                </Button>
+                <Button disabled={busy} onClick={submitReviewed}>
+                  {!newInvoiceCount
+                    ? 'Ya, lanjutkan'
+                    : batch.mode === 'live'
+                      ? 'Ya, kirim ke Accurate'
+                      : 'Ya, lanjutkan simulasi'}
+                </Button>
+              </div>
+            </div>
+          </Modal>
+        )}
       {batch && deleteFile && (
         <Modal
           destructive
@@ -1460,7 +1551,7 @@ export function ImportsView({
                 </p>
                 <p>
                   Total rincian akan dihitung ulang. Invoice perlu diperiksa kembali; selisih dengan
-                  sumber akan menghalangi submit.
+                  PDF akan ditandai sebelum submit.
                 </p>
                 {error && (
                   <p className="package-error text-destructive" role="alert">
@@ -1702,6 +1793,23 @@ export function ImportsView({
                       />
                     ))}
                   <div className="import-item-toolbar flex justify-end mt-4 mr-0 mb-2.5 ml-0">
+                    {redeemTarget?.rowId === detail.id && (
+                      <ImportRedemptionDialog
+                        itemId={redeemTarget.itemId}
+                        batch={batch}
+                        row={detail}
+                        onClose={() => setRedeemTarget(null)}
+                        onSaved={(next) => {
+                          adopt(next);
+                          setRedeemTarget(null);
+                          setMappingItemId(null);
+                          setError('');
+                          setNotice(
+                            'Status Redeemed disimpan. Periksa kembali rincian dan total invoice.',
+                          );
+                        }}
+                      />
+                    )}
                     <Button
                       type="button"
                       className="button inline-flex items-center justify-center whitespace-nowrap secondary"
@@ -1797,6 +1905,14 @@ export function ImportsView({
                                   <ImportItemMapping
                                     name={i.name}
                                     redemptionNote={i.redemptionNote}
+                                    onRedeem={
+                                      batch.status === 'PREVIEW' &&
+                                      !detail.invoiceId &&
+                                      detail.candidate.sourceFormat === 'PDF' &&
+                                      (i.redeemed || mappableItemIds.has(i.id))
+                                        ? () => setRedeemTarget({ rowId: detail.id, itemId: i.id })
+                                        : undefined
+                                    }
                                     selected={detailSelection?.items[i.id]}
                                     excluded={
                                       i.redeemed
@@ -1972,6 +2088,27 @@ export function ImportsView({
                       Total dibayar: {money(detail.candidate.totalPaid)} · Outstanding:{' '}
                       {money(detail.candidate.outstanding)}
                     </p>
+                  )}
+                  {detail.candidate.difference && (
+                    <Alert variant="info" className="my-4">
+                      <AlertDescription>
+                        <strong>Catatan selisih dengan PDF</strong>
+                        <ul className="list-disc pl-5">
+                          {detail.candidate.difference.messages.map((message) => (
+                            <li key={message}>{message}</li>
+                          ))}
+                        </ul>
+                        {detail.candidate.difference.acceptedAt && (
+                          <p>
+                            Disetujui oleh {detail.candidate.difference.acceptedBy} pada{' '}
+                            {new Date(detail.candidate.difference.acceptedAt).toLocaleString(
+                              'id-ID',
+                            )}
+                            .
+                          </p>
+                        )}
+                      </AlertDescription>
+                    </Alert>
                   )}
                   {detail.candidate.warnings.map((w, i) => (
                     <p

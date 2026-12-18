@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, Link2, PencilLine, ChevronUp, Tag } from 'lucide-react';
+import { TicketCheck, CheckCircle2, Link2, PencilLine, ChevronUp, Tag } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +23,7 @@ export function ImportItemMapping({
   expanded,
   disabled,
   onToggle,
+  onRedeem,
   destinationAvailable = true,
 }: {
   name: string;
@@ -33,6 +34,7 @@ export function ImportItemMapping({
   expanded: boolean;
   disabled: boolean;
   onToggle: () => void;
+  onRedeem?: () => void;
   destinationAvailable?: boolean;
 }) {
   const label = excluded
@@ -44,11 +46,11 @@ export function ImportItemMapping({
         : 'Pilih item Accurate';
 
   return (
-    <div className="mt-3 flex min-w-0 items-center gap-2" aria-label={`Mapping Accurate ${name}`}>
+    <div className="mt-3 flex min-w-0 items-center gap-0.5" aria-label={`Mapping Accurate ${name}`}>
       <div
         className={cn(
           'flex min-w-0 flex-1 items-center gap-2',
-          editable && selected && !excluded && 'pr-10',
+          editable && selected && !excluded && !onRedeem && 'pr-10',
         )}
       >
         <Popover>
@@ -83,7 +85,7 @@ export function ImportItemMapping({
           <Button
             type="button"
             variant={selected ? 'ghost' : 'outline'}
-            size={selected ? 'icon-sm' : 'sm'}
+            size={selected ? (onRedeem ? 'icon' : 'icon-sm') : 'sm'}
             className="import-item-mapping-edit"
             disabled={disabled}
             aria-expanded={expanded}
@@ -102,6 +104,21 @@ export function ImportItemMapping({
           </Button>
         )}
       </div>
+      {onRedeem && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="import-item-mapping-edit mobile:min-w-8.5"
+          aria-label={`Atur Redeemed ${name}`}
+          title={excluded === 'redeemed' ? 'Ubah status Redeemed' : 'Tandai sebagai Redeemed'}
+          aria-haspopup="dialog"
+          disabled={disabled}
+          onClick={onRedeem}
+        >
+          <TicketCheck aria-hidden />
+        </Button>
+      )}
     </div>
   );
 }

@@ -10,6 +10,8 @@ import {
   CornerUpLeft,
   FileCheck2,
   FilePlus2,
+  FileText,
+  ReceiptText,
   Layers3,
   RefreshCw,
   Wallet,
@@ -40,11 +42,12 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger, TabsCount } from '@/components/ui/tabs';
 import { SummaryFilterCard } from '@/components/ui/summary-filter-card';
+import mobile from './payment-voucher-mobile.module.css';
 import { PVListFilters } from './pv-list-filters';
 import { matchesPVPeriod } from '../lib/list-filters';
 import { useWorkspace } from '@/components/common/workspace-context';
 import { cn } from '@/lib/cn';
-import { dateOnly } from '@/lib/format';
+import { dateOnly, dateTime } from '@/lib/format';
 import { currencyOf, pvMoney, totalsLabel } from '../lib/currency';
 import { PVListDocument } from './pv-list-document';
 import { PVListSummary } from './pv-list-summary';
@@ -93,9 +96,10 @@ const statusLabels: Record<string, string> = {
   processing: 'Proses',
   done: 'Selesai',
 };
-function Status({ value }: { value: string }) {
+function Status({ value, className }: { value: string; className?: string }) {
   return (
     <Badge
+      className={className}
       variant={
         ['ready', 'done'].includes(value)
           ? 'success'
@@ -112,6 +116,115 @@ function Status({ value }: { value: string }) {
     </Badge>
   );
 }
+type ApprovalTasks = ReturnType<typeof approvalTasks>;
+
+function TaskBadge({ item }: { item: ApprovalTasks[number] }) {
+  return (
+    <Badge
+      variant={
+        item.approval.status === 'approved'
+          ? 'success'
+          : item.approval.status === 'returned'
+            ? 'destructive'
+            : 'warning'
+      }
+    >
+      {item.approval.status === 'approved'
+        ? 'Saya setujui'
+        : item.approval.status === 'returned'
+          ? 'Saya kembalikan'
+          : 'Menunggu saya'}
+    </Badge>
+  );
+}
+
+function SummaryAmount({ value }: { value: string }) {
+  return (
+    <>
+      {value.split(' · ').map((amount, index) => {
+        const digits = amount.replace(/^[^0-9-]+/, '');
+        return (
+          <span key={amount} className={cn(mobile.amount, digits.length > 11 && mobile.longAmount)}>
+            {index > 0 && <span className="mobile:hidden"> · </span>}
+            {amount.replace(/\s+/, ' ')}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+const mobileCard =
+  'mobile:min-w-0 mobile:rounded-2xl mobile:border mobile:border-border mobile:bg-card mobile:p-3.5 mobile:shadow-xs mobile:wrap-anywhere';
+const mobilePanel = 'mobile:bg-muted/60 mobile:px-3 mobile:text-xs';
+
+function MobileHistory({
+  groups,
+  onReview,
+}: {
+  groups: Map<string, ApprovalTasks>;
+  onReview: (id: string) => void;
+}) {
+  return (
+    <ul
+      aria-label="Riwayat persetujuan"
+      className="hidden mobile:grid gap-3 bg-muted/40 p-3 border-t border-border"
+    >
+      {Array.from(groups, ([key, decisions]) => {
+        const item = decisions[0];
+        return (
+          <li key={key} className={mobileCard}>
+            <div className="flex flex-col gap-1">
+              <strong className="text-sm">
+                {item.kind === 'list' ? 'PV List · ' : ''}
+                {item.label}
+              </strong>
+              <Company id={item.companyId} />
+              <span className="text-xs font-medium text-primary">{item.number}</span>
+            </div>
+            <ul className={cn(mobilePanel, 'my-3 grid gap-3 rounded-xl py-3')}>
+              {decisions.map((decision) => {
+                const { approval } = decision;
+                return (
+                  <li
+                    key={approval.role}
+                    className="flex flex-wrap items-center justify-between gap-1.5"
+                  >
+                    <div className="flex flex-col gap-0.5 text-xs font-medium">
+                      {roleNames[approval.role]}
+                      {approval.at && (
+                        <time
+                          dateTime={approval.at}
+                          className="text-[11px] font-normal text-muted-foreground"
+                        >
+                          {dateTime(approval.at)} WIB
+                        </time>
+                      )}
+                    </div>
+                    <TaskBadge item={decision} />
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-base tabular-nums">{item.amountLabel}</strong>
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-10"
+                onClick={() => onReview(item.id)}
+              >
+                Review
+                <ArrowRight data-icon="inline-end" />
+              </Button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function Company({ id }: { id: string }) {
   const { companies } = usePaymentVoucher();
   return (
@@ -244,6 +357,15 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
         : item.approval.status !== 'pending') &&
       (status === 'all' || status === item.approval.status),
   );
+  const historyGroups = new Map<string, ApprovalTasks>();
+  if (view === 'pvApprovals' && tab === 'history') {
+    for (const item of visibleTasks) {
+      const key = item.kind + ':' + item.id;
+      const group = historyGroups.get(key);
+      if (group) group.push(item);
+      else historyGroups.set(key, [item]);
+    }
+  }
   function openDecision(id: string, kind: 'voucher' | 'list', returning: boolean) {
     const voucher = kind === 'voucher' ? state.vouchers.find((item) => item.id === id) : undefined;
     const list = kind === 'list' ? state.lists.find((item) => item.id === id) : undefined;
@@ -434,38 +556,80 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                 ? 'Siap disusun ke PV List'
                 : statusLabels[value],
         }));
+  const backButton = (
+    <Button variant="outline" className="justify-self-start max-md:row-start-1" onClick={back}>
+      <ArrowLeft data-icon="inline-start" />
+      Kembali ke {pvMenuLabels[view]}
+    </Button>
+  );
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className={cn('flex min-w-0 flex-col', mobile.page, selectedVoucher ? 'gap-3' : 'gap-6')}>
       {storageError && (
         <Alert variant="destructive">
           <AlertDescription>{storageError}</AlertDescription>
         </Alert>
       )}
       <div className="page-heading flex flex-wrap items-center justify-between gap-5">
-        <div>
-          <h1>
-            {isDetail
-              ? ((selectedVoucher ? selectedVoucher.number : undefined) ??
-                (selectedList ? selectedList.number : undefined) ??
-                'Rincian dokumen')
-              : pvMenuLabels[view]}
-          </h1>
-          <p>{descriptions[view]}</p>
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          {!isDetail && view === 'pvRequests' && (
-            <Button disabled={!canCreate} onClick={() => setEditor('new')}>
-              <FilePlus2 data-icon="inline-start" />
-              Buat pengajuan
-            </Button>
+        <div
+          className={cn(
+            isDetail &&
+              'grid w-full items-center gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto]',
           )}
-          {!isDetail && view === 'pvLists' && (
-            <Button disabled={!canBuild} onClick={() => setBuilder('new')}>
-              <Layers3 data-icon="inline-start" />
-              Buat PV List
-            </Button>
+        >
+          {selectedVoucher ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 md:col-span-2">
+              <h1 className="min-w-0 wrap-anywhere">{selectedVoucher.number}</h1>
+              <Status
+                value={selectedVoucher.status}
+                className="ml-auto h-8 px-3 text-sm font-semibold"
+              />
+            </div>
+          ) : (
+            <h1 className="wrap-anywhere">
+              {isDetail
+                ? selectedList
+                  ? selectedList.number
+                  : 'Rincian dokumen'
+                : pvMenuLabels[view]}
+            </h1>
+          )}
+          {isDetail && !selectedVoucher && backButton}
+          {selectedVoucher ? (
+            <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+              <VoucherProcessStatus
+                status={
+                  selectedVoucher.payment?.status ??
+                  state.lists.find((list) => list.voucherIds.includes(selectedVoucher.id))?.status
+                }
+              />
+              <Badge variant="outline">Versi {selectedVoucher.version}</Badge>
+              <div className="flex min-w-0 items-center gap-2 wrap-anywhere">
+                <Company id={selectedVoucher.companyId} />
+                <span className="shrink-0 border-l border-border pl-2 text-xs text-muted-foreground">
+                  {voucherInvoices(selectedVoucher).length} invoice
+                </span>
+              </div>
+            </div>
+          ) : (
+            <p className={cn(isDetail && 'md:col-span-2')}>{descriptions[view]}</p>
           )}
         </div>
+        {!isDetail && (
+          <div className="flex flex-wrap items-end gap-3">
+            {view === 'pvRequests' && (
+              <Button disabled={!canCreate} onClick={() => setEditor('new')}>
+                <FilePlus2 data-icon="inline-start" />
+                Buat pengajuan
+              </Button>
+            )}
+            {view === 'pvLists' && (
+              <Button disabled={!canBuild} onClick={() => setBuilder('new')}>
+                <Layers3 data-icon="inline-start" />
+                Buat PV List
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       {!scope.length && (
         <Alert variant="warning">
@@ -477,14 +641,11 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
       )}
       {isDetail ? (
         <>
-          <Button variant="ghost" className="self-start" onClick={back}>
-            <ArrowLeft data-icon="inline-start" />
-            Kembali ke {pvMenuLabels[view]}
-          </Button>
           {selectedVoucher ? (
             <VoucherDetail
               key={`${selectedVoucher.id}:${selectedVoucher.version}`}
               voucher={selectedVoucher}
+              backButton={backButton}
               onEdit={() => setEditor(selectedVoucher)}
               onDecide={(returning) => openDecision(selectedVoucher.id, 'voucher', returning)}
             />
@@ -505,17 +666,21 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
         </>
       ) : (
         <PVListWorkspace
-          enabled={view === 'pvLists'}
-          value={listTab}
+          enabled={view === 'pvLists' || view === 'pvApprovals'}
+          value={view === 'pvApprovals' ? tab : listTab}
           onChange={(value) => {
-            setListTab(value);
             setStatus('all');
+            if (view === 'pvApprovals') {
+              setTab(value);
+              return;
+            }
+            setListTab(value);
             setFrom('');
             setTo('');
           }}
         >
           <div
-            className="grid grid-cols-1 gap-3 lg:grid-cols-3"
+            className={cn('grid grid-cols-1 gap-3 lg:grid-cols-3', mobile.summary)}
             aria-label="Ringkasan Payment Voucher"
           >
             {stats.map((item) => (
@@ -523,7 +688,9 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                 key={item.label}
                 label={item.label}
                 value={item.value}
-                displayValue={item.displayValue}
+                displayValue={
+                  item.displayValue ? <SummaryAmount value={item.displayValue} /> : undefined
+                }
                 hint={item.hint}
                 icon={item.icon}
                 tone={item.tone}
@@ -549,7 +716,11 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
               onOpen={open}
             />
           )}
-          <Card id="pv-document-list" className="min-w-0 overflow-hidden" aria-busy={refreshing}>
+          <Card
+            id="pv-document-list"
+            className={cn('min-w-0 overflow-hidden', mobile.documents)}
+            aria-busy={refreshing}
+          >
             <CardHeader className="flex-wrap items-start gap-4">
               <div className="min-w-0 flex-1 basis-56">
                 <CardTitle>
@@ -573,20 +744,46 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                         : 'Buka rincian untuk melihat dokumen, PIC, dan riwayat status.'}
                 </CardDescription>
               </div>
-              <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+              <div
+                className={cn(
+                  'ml-auto flex max-w-full flex-wrap items-center justify-end gap-3',
+                  view === 'pvApprovals' || view === 'pvLists' ? mobile.toolbar : mobile.refresh,
+                )}
+              >
+                {view === 'pvApprovals' && (
+                  <TabsList
+                    variant="pill"
+                    aria-label="Tugas persetujuan"
+                    className="max-w-full max-[360px]:[&>[role=tab]]:px-1 max-[360px]:[&>[role=tab]]:text-xs"
+                  >
+                    <TabsTrigger value="pending">Menunggu saya</TabsTrigger>
+                    <TabsTrigger value="history">Riwayat saya</TabsTrigger>
+                  </TabsList>
+                )}
                 {view === 'pvLists' && (
                   <TabsList variant="pill" aria-label="Daftar pembayaran" className="max-w-full">
                     <TabsTrigger value="lists" aria-label="Daftar PV List">
-                      Daftar PV List <TabsCount>{lists.length}</TabsCount>
+                      <span className="mobile:hidden">Daftar PV List</span>
+                      <span className="hidden mobile:inline">PV List</span>{' '}
+                      <TabsCount>{lists.length}</TabsCount>
                     </TabsTrigger>
                     <TabsTrigger value="ready" aria-label="PV siap disusun">
-                      PV siap disusun <TabsCount>{readyVouchers.length}</TabsCount>
+                      <span className="mobile:hidden">PV siap disusun</span>
+                      <span className="hidden mobile:inline">Siap disusun</span>{' '}
+                      <TabsCount>{readyVouchers.length}</TabsCount>
                     </TabsTrigger>
                   </TabsList>
                 )}
                 <Button
                   variant="outline"
                   size="sm"
+                  className={
+                    view === 'pvApprovals'
+                      ? 'max-sm:size-7 max-sm:px-0 max-sm:has-data-[icon=inline-start]:pl-0'
+                      : undefined
+                  }
+                  aria-label="Muat ulang"
+                  title="Muat ulang"
                   disabled={refreshing}
                   onClick={async () => {
                     setRefreshing(true);
@@ -598,7 +795,9 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                   }}
                 >
                   <RefreshCw data-icon="inline-start" />
-                  Muat ulang
+                  <span className={view === 'pvApprovals' ? 'max-sm:hidden' : undefined}>
+                    Muat ulang
+                  </span>
                 </Button>
               </div>
             </CardHeader>
@@ -627,106 +826,81 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                         : 'Periode pembuatan PV List'
                   }
                 />
-                <p className="m-0 px-5 text-xs text-muted-foreground">
+                <p className="m-0 px-5 text-xs text-muted-foreground mobile:sr-only">
                   Ringkasan mengikuti pencarian, perusahaan, dan periode. Filter status berlaku pada
                   daftar.
                 </p>
                 {view === 'pvApprovals' ? (
-                  <Tabs
-                    value={tab}
-                    onValueChange={(value) => {
-                      setTab(value);
-                      setStatus('all');
-                    }}
-                  >
-                    <TabsList className="mx-5 self-start">
-                      <TabsTrigger value="pending">Menunggu saya</TabsTrigger>
-                      <TabsTrigger value="history">Riwayat saya</TabsTrigger>
-                    </TabsList>
-                    {['pending', 'history'].map((value) => (
-                      <TabsContent key={value} value={value}>
-                        <div className="overflow-x-auto">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Dokumen</TableHead>
-                                <TableHead>Perusahaan</TableHead>
-                                <TableHead>Nilai pengajuan</TableHead>
-                                <TableHead>Status</TableHead>
-                                <TableHead>
-                                  <span className="sr-only">Aksi</span>
-                                </TableHead>
+                  ['pending', 'history'].map((value) => (
+                    <TabsContent key={value} value={value}>
+                      {value === 'history' && historyGroups.size > 0 && (
+                        <MobileHistory groups={historyGroups} onReview={open} />
+                      )}
+                      <div
+                        className={cn('overflow-x-auto', value === 'history' && 'mobile:hidden')}
+                      >
+                        <Table className={mobile.tasks}>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Dokumen</TableHead>
+                              <TableHead>Perusahaan</TableHead>
+                              <TableHead>Nilai pengajuan</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead>
+                                <span className="sr-only">Aksi</span>
+                              </TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {visibleTasks.map((item) => (
+                              <TableRow key={`${item.kind}:${item.id}:${item.approval.role}`}>
+                                <TableCell>
+                                  <strong className="block text-sm">{item.number}</strong>
+                                  <span className="mt-1 block text-xs text-muted-foreground">
+                                    {item.kind === 'list' ? 'PV List / ' : ''}
+                                    {item.label} / {roleNames[item.approval.role]}
+                                  </span>
+                                </TableCell>
+                                <TableCell>
+                                  <Company id={item.companyId} />
+                                </TableCell>
+                                <TableCell className="whitespace-nowrap font-medium tabular-nums">
+                                  {item.amountLabel}
+                                </TableCell>
+                                <TableCell>
+                                  <TaskBadge item={item} />
+                                </TableCell>
+                                <TableCell>
+                                  <Button variant="outline" size="sm" onClick={() => open(item.id)}>
+                                    Review
+                                    <ArrowRight data-icon="inline-end" />
+                                  </Button>
+                                </TableCell>
                               </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {visibleTasks.map((item) => (
-                                <TableRow key={`${item.kind}:${item.id}:${item.approval.role}`}>
-                                  <TableCell>
-                                    <strong className="block text-sm">{item.number}</strong>
-                                    <span className="mt-1 block text-xs text-muted-foreground">
-                                      {item.kind === 'list' ? 'PV List / ' : ''}
-                                      {item.label} / {roleNames[item.approval.role]}
-                                    </span>
-                                  </TableCell>
-                                  <TableCell>
-                                    <Company id={item.companyId} />
-                                  </TableCell>
-                                  <TableCell className="whitespace-nowrap font-medium tabular-nums">
-                                    {item.amountLabel}
-                                  </TableCell>
-                                  <TableCell>
-                                    <Badge
-                                      variant={
-                                        item.approval?.status === 'approved'
-                                          ? 'success'
-                                          : item.approval?.status === 'returned'
-                                            ? 'destructive'
-                                            : 'warning'
-                                      }
-                                    >
-                                      {item.approval?.status === 'approved'
-                                        ? 'Saya setujui'
-                                        : item.approval?.status === 'returned'
-                                          ? 'Saya kembalikan'
-                                          : 'Menunggu saya'}
-                                    </Badge>
-                                  </TableCell>
-                                  <TableCell>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => open(item.id)}
-                                    >
-                                      Review
-                                      <ArrowRight data-icon="inline-end" />
-                                    </Button>
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
-                        {!visibleTasks.length && (
-                          <NoRows
-                            title={
-                              tab === 'pending'
-                                ? 'Tidak ada tugas approval'
-                                : 'Belum ada riwayat persetujuan'
-                            }
-                            description={
-                              search
-                                ? 'Coba gunakan pencarian atau filter yang lain.'
-                                : 'Tugas akan muncul sesuai PIC, PT, dan tahapan persetujuannya.'
-                            }
-                          />
-                        )}
-                      </TabsContent>
-                    ))}
-                  </Tabs>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                      {!visibleTasks.length && (
+                        <NoRows
+                          title={
+                            tab === 'pending'
+                              ? 'Tidak ada tugas approval'
+                              : 'Belum ada riwayat persetujuan'
+                          }
+                          description={
+                            search
+                              ? 'Coba gunakan pencarian atau filter yang lain.'
+                              : 'Tugas akan muncul sesuai PIC, PT, dan tahapan persetujuannya.'
+                          }
+                        />
+                      )}
+                    </TabsContent>
+                  ))
                 ) : view === 'pvRequests' || showingReady ? (
                   <>
                     <div className="overflow-x-auto">
-                      <Table>
+                      <Table className={mobile.requests}>
                         <TableHeader>
                           <TableRow>
                             <TableHead>PV / Vendor</TableHead>
@@ -741,11 +915,12 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                         </TableHeader>
                         <TableBody>
                           {voucherRows.map((item) => (
-                            <TableRow key={item.id}>
+                            <TableRow key={item.id} className={mobileCard}>
                               <TableCell>
                                 <strong className="block text-sm">{item.vendor}</strong>
                                 <span className="mt-1 block text-xs text-muted-foreground">
-                                  Ref {item.referenceNumber ?? '—'} / {item.number}
+                                  Ref {item.referenceNumber ?? '—'}
+                                  <span className="mobile:hidden"> / {item.number}</span>
                                 </span>
                                 <span className="mt-1 block text-xs text-muted-foreground">
                                   {voucherInvoices(item).length} invoice / {item.invoiceNumber}
@@ -756,13 +931,28 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                                 <span className="mt-1 block text-xs text-muted-foreground">
                                   {item.department}
                                 </span>
+                                <span className="hidden mobile:block mt-1 text-xs font-medium text-primary">
+                                  {item.number}
+                                </span>
                               </TableCell>
                               <TableCell className="whitespace-nowrap font-medium tabular-nums">
                                 {pvMoney(item.total, currencyOf(item))}
                               </TableCell>
-                              <TableCell>
+                              <TableCell
+                                className={cn(
+                                  mobilePanel,
+                                  'mobile:rounded-t-xl mobile:pt-3 mobile:pb-2',
+                                )}
+                              >
+                                <div className="hidden mobile:block mb-2 text-xs font-medium">
+                                  {
+                                    item.approvals.filter((step) => step.status === 'approved')
+                                      .length
+                                  }{' '}
+                                  dari {item.approvals.length} tanda tangan
+                                </div>
                                 <div
-                                  className="flex gap-1"
+                                  className="flex gap-1 mobile:flex-wrap"
                                   aria-label={`${item.approvals.filter((step) => step.status === 'approved').length} dari ${item.approvals.length} tanda tangan`}
                                 >
                                   {item.approvals.map((step) => (
@@ -791,7 +981,9 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                                   ))}
                                 </div>
                               </TableCell>
-                              <TableCell>
+                              <TableCell
+                                className={cn(mobilePanel, 'mobile:rounded-b-xl mobile:pb-3')}
+                              >
                                 <div className="flex flex-wrap items-center gap-2">
                                   <Status value={item.status} />
                                   {showingReady && <PurchaseSyncBadge sync={item.purchaseSync} />}
@@ -833,7 +1025,7 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                 ) : (
                   <>
                     <div className="overflow-x-auto">
-                      <Table>
+                      <Table className={mobile.lists}>
                         <TableHeader>
                           <TableRow>
                             <TableHead>PV List</TableHead>
@@ -848,9 +1040,11 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                         </TableHeader>
                         <TableBody>
                           {listRows.map((item) => (
-                            <TableRow key={item.id}>
+                            <TableRow key={item.id} className={mobileCard}>
                               <TableCell>
-                                <strong className="block text-sm">{item.number}</strong>
+                                <strong className="block text-sm mobile:text-xs mobile:text-primary mobile:font-medium">
+                                  {item.number}
+                                </strong>
                                 <span className="mt-1 block text-xs text-muted-foreground">
                                   {item.voucherIds.length} pengajuan / {dateOnly(item.createdAt)}
                                 </span>
@@ -865,8 +1059,20 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                                   ),
                                 )}
                               </TableCell>
-                              <TableCell className="text-sm">{item.checkedBy}</TableCell>
-                              <TableCell>
+                              <TableCell
+                                className={cn(
+                                  mobilePanel,
+                                  'text-sm mobile:rounded-t-xl mobile:pt-3 mobile:pb-2 mobile:font-medium',
+                                )}
+                              >
+                                <span className="hidden mobile:block text-muted-foreground mb-1">
+                                  Admin PV List
+                                </span>
+                                {item.checkedBy}
+                              </TableCell>
+                              <TableCell
+                                className={cn(mobilePanel, 'mobile:rounded-b-xl mobile:pb-3')}
+                              >
                                 <Status value={item.status} />
                               </TableCell>
                               <TableCell>
@@ -897,12 +1103,21 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                   </>
                 )}
                 <div className="border-t border-border px-5 py-4 text-xs text-muted-foreground">
-                  {view === 'pvApprovals'
-                    ? visibleTasks.length
-                    : view === 'pvRequests' || showingReady
-                      ? voucherRows.length
-                      : listRows.length}{' '}
-                  dokumen
+                  {view === 'pvApprovals' && tab === 'history' && (
+                    <span className="hidden mobile:inline">
+                      {historyGroups.size} dokumen · {visibleTasks.length} keputusan
+                    </span>
+                  )}
+                  <span
+                    className={cn(view === 'pvApprovals' && tab === 'history' && 'mobile:hidden')}
+                  >
+                    {view === 'pvApprovals'
+                      ? visibleTasks.length
+                      : view === 'pvRequests' || showingReady
+                        ? voucherRows.length
+                        : listRows.length}{' '}
+                    dokumen
+                  </span>
                 </div>
               </PVListPanel>
             </CardContent>
@@ -991,12 +1206,20 @@ function NoRows({ title, description }: { title: string; description: string }) 
     </Empty>
   );
 }
+const voucherTabs = [
+  { value: 'voucher', label: 'Payment Voucher', compact: 'PV', icon: Wallet },
+  { value: 'invoice', label: 'Invoice sumber', compact: 'Invoice', icon: FileText },
+  { value: 'purchase', label: 'Faktur Pembelian', compact: 'Faktur', icon: ReceiptText },
+];
+
 function VoucherDetail({
   voucher,
+  backButton,
   onEdit,
   onDecide,
 }: {
   voucher: Voucher;
+  backButton: ReactNode;
   onEdit: () => void;
   onDecide: (returning: boolean) => void;
 }) {
@@ -1025,7 +1248,7 @@ function VoucherDetail({
     if (dirty) setConfirmedRevision(null);
   }, []);
   return (
-    <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid items-start gap-6 mobile:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-5">
         {!voucher.approvals.some((item) => item.role === 'checker') &&
           !state.lists.some((list) => list.voucherIds.includes(voucher.id)) &&
@@ -1037,32 +1260,43 @@ function VoucherDetail({
               </AlertDescription>
             </Alert>
           )}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Status value={voucher.status} />
-            <VoucherProcessStatus
-              status={
-                voucher.payment?.status ??
-                state.lists.find((list) => list.voucherIds.includes(voucher.id))?.status
-              }
-            />
-            <Badge variant="outline">Versi {voucher.version}</Badge>
-            <Company id={voucher.companyId} />
+        <Tabs defaultValue="voucher" className="min-w-0 gap-4">
+          <div className="@container flex flex-wrap items-center justify-between gap-3">
+            {backButton}
+            <TabsList
+              variant="pill"
+              aria-label="Dokumen Payment Voucher"
+              className="w-full max-w-full justify-start overflow-x-auto [--hover-radius:--spacing(5)] group-data-horizontal/tabs:h-10 @min-[38rem]:w-fit"
+            >
+              {voucherTabs.map(({ value, label, compact, icon: Icon }) => (
+                <TabsTrigger
+                  key={value}
+                  value={value}
+                  aria-label={label}
+                  className="flex-auto group-data-[variant=pill]/tabs-list:px-3 @min-[55rem]:group-data-[variant=pill]/tabs-list:px-4"
+                >
+                  <Icon aria-hidden className="hidden size-4 @xs:block" />
+                  <span className="hidden @min-[55rem]:inline">{label}</span>
+                  <span className="@min-[55rem]:hidden">{compact}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {canEdit && (
+              <Button className="ml-auto" onClick={onEdit}>
+                {voucher.status === 'returned' ? 'Perbaiki & ajukan kembali' : 'Edit draft'}
+              </Button>
+            )}
           </div>
-          {canEdit && (
-            <Button onClick={onEdit}>
-              {voucher.status === 'returned' ? 'Perbaiki & ajukan kembali' : 'Edit draft'}
-            </Button>
-          )}
-        </div>
-        <Tabs defaultValue="voucher">
-          <TabsList>
-            <TabsTrigger value="voucher">Payment Voucher</TabsTrigger>
-            <TabsTrigger value="invoice">Invoice sumber</TabsTrigger>
-            <TabsTrigger value="purchase">Faktur Pembelian</TabsTrigger>
-          </TabsList>
-          <TabsContent value="voucher">
-            <VoucherDocument voucher={voucher} />
+          <TabsContent value="voucher" className="min-w-0">
+            <div className="hidden mobile:grid gap-1 mb-3 rounded-xl border border-border bg-card p-4 wrap-anywhere print:hidden">
+              <span className="text-xs text-muted-foreground">Nilai pengajuan</span>
+              <strong className="text-xl tabular-nums">
+                {pvMoney(voucher.total, currencyOf(voucher))}
+              </strong>
+              <span className="text-sm font-medium">{voucher.vendor}</span>
+              <span className="text-xs text-muted-foreground">Invoice {voucher.invoiceNumber}</span>
+            </div>
+            <VoucherDocument voucher={voucher} showSummary={false} />
           </TabsContent>
           <TabsContent value="invoice">
             <VoucherInvoices voucher={voucher} />
@@ -1109,7 +1343,7 @@ function VoucherDetail({
                     {person.name} / {roleNames[person.role]}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 mobile:grid mobile:w-full mobile:[&>button]:min-h-11">
                   <Button variant="outline" onClick={() => onDecide(true)}>
                     <CornerUpLeft data-icon="inline-start" />
                     Kembalikan
@@ -1173,7 +1407,7 @@ function ListDetail({
   const canRevise =
     canAccess('pvLists') && list.status === 'returned' && finance?.id === list.checkedById;
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid items-start gap-6 mobile:grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="flex min-w-0 flex-col gap-5">
         <PVListSummary
           list={list}

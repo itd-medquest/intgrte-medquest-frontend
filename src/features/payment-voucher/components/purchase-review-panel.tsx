@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Save, Search, RefreshCw, Plus, Trash2 } from 'lucide-react';
+import { Save, RefreshCw, Plus } from 'lucide-react';
 import {
   Card,
   CardHeader,
@@ -17,14 +17,6 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { SelectField, SelectFieldOption } from '@/components/ui/select-field';
 import { Tabs, TabsList, TabsTrigger, TabsCount, TabsContent } from '@/components/ui/tabs';
-import {
-  Table,
-  TableHeader,
-  TableHead,
-  TableRow,
-  TableBody,
-  TableCell,
-} from '@/components/ui/table';
 import { useWorkspace } from '@/components/common/workspace-context';
 import { usePaymentVoucher } from '../hooks/use-payment-voucher';
 import { canApproveVoucher } from '../lib/workflow-view';
@@ -36,9 +28,10 @@ import {
   purchaseReviewTotal,
 } from '../lib/purchase';
 import type { PurchaseReviewIssue } from '../lib/purchase';
-import { currencyOf, pvMoney, roundAmount, fractionDigits } from '../lib/currency';
+import { currencyOf, currencyPrefix, pvMoney, roundAmount } from '../lib/currency';
 import { savePurchaseReview, retryPurchase } from '../services/payment-voucher-api';
-import { PurchaseMasterPicker } from './purchase-master-picker';
+import { PurchaseReviewLine } from './purchase-review-line';
+import { PurchaseMasterButton, PurchaseMasterPicker } from './purchase-master-picker';
 import { PurchaseSyncBadge } from './purchase-sync-badge';
 import type { Voucher } from '../types';
 import type { PurchaseLine, PurchaseMaster, PurchaseMasterKind } from '../purchase-types';
@@ -67,6 +60,7 @@ export function PurchaseReviewPanel({
       ? purchaseReviewKey(seedPurchaseReview(voucher, company?.name ?? ''))
       : null,
   );
+  const [activeKind, setActiveKind] = useState<PurchaseLine['kind']>('item');
   const [error, setError] = useState('');
   const [validationAttempt, setValidationAttempt] = useState(0);
   const validationSummary = useRef<HTMLDivElement>(null);
@@ -74,21 +68,18 @@ export function PurchaseReviewPanel({
   useEffect(() => {
     if (validationAttempt) validationSummary.current?.focus();
   }, [validationAttempt]);
-  function issueFor(field: PurchaseReviewIssue['field'], rowId?: string) {
-    return issues.find((issue) => issue.field === field && issue.rowId === rowId);
+  function issueFor(field: PurchaseReviewIssue['field']) {
+    return issues.find((issue) => issue.field === field && !issue.rowId);
   }
-  function issueId(field: PurchaseReviewIssue['field'], rowId?: string) {
-    return `purchase-error-${encodeURIComponent(rowId ?? 'header')}-${field}`;
-  }
-  function validationProps(field: PurchaseReviewIssue['field'], rowId?: string) {
+  function validationProps(field: PurchaseReviewIssue['field']) {
     return {
-      'aria-invalid': !!issueFor(field, rowId),
-      'aria-describedby': issueFor(field, rowId) ? issueId(field, rowId) : undefined,
+      'aria-invalid': !!issueFor(field),
+      'aria-describedby': issueFor(field) ? `purchase-error-${field}` : undefined,
     };
   }
-  function fieldError(field: PurchaseReviewIssue['field'], rowId?: string) {
-    const issue = issueFor(field, rowId);
-    return issue ? <FieldError id={issueId(field, rowId)}>{issue.message}</FieldError> : null;
+  function fieldError(field: PurchaseReviewIssue['field']) {
+    const issue = issueFor(field);
+    return issue ? <FieldError id={`purchase-error-${field}`}>{issue.message}</FieldError> : null;
   }
   const checker = directory.find(
     (person) => person.role === 'checker' && person.companyIds.includes(voucher.companyId),
@@ -108,19 +99,16 @@ export function PurchaseReviewPanel({
     voucher.status === 'ready' &&
     !['queued', 'processing', 'synced'].includes(voucher.purchaseSync?.status ?? '');
   const canEditLines = editable && voucher.status === 'checker';
-  const rows = review.lines.map((line) => ({
-    id: line.rowId,
-    description: line.description ?? '',
-    amount: line.amount ?? 0,
-  }));
+  const activeLines = review.lines.filter((line) => line.kind === activeKind);
   const currency = currencyOf(voucher);
+  const prefix = currencyPrefix(currency);
   const description = customDescription
     ? review.description
     : purchaseDescription(
         company?.name ?? '',
-        rows
-          .filter((row) => review.lines.find((line) => line.rowId === row.id)?.kind === 'item')
-          .map((row) => masters[row.id]?.name ?? row.description),
+        review.lines
+          .filter((line) => line.kind === 'item')
+          .map((line) => masters[line.rowId]?.name ?? line.description ?? ''),
         vendor || voucher.vendor,
       );
   const currentKey = purchaseReviewKey({ ...review, description });
@@ -150,17 +138,29 @@ export function PurchaseReviewPanel({
       }),
     );
   }
-  function addLine(kind: 'item' | 'expense') {
+  function changeKind(line: PurchaseLine, kind: PurchaseLine['kind']) {
+    if (kind === line.kind) return;
+    changeLine(line.rowId, {
+      kind,
+      masterId: '',
+      quantity: kind === 'item' ? line.quantity || 1 : 0,
+      unitPrice: kind === 'item' ? Math.max(0, line.amount ?? 0) / (line.quantity || 1) : 0,
+      discount: 0,
+    });
+    clearMaster(line.rowId);
+    setActiveKind(kind);
+  }
+  function addLine(kind: PurchaseLine['kind'], master: PurchaseMaster) {
     const rowId = crypto.randomUUID();
     const line: PurchaseLine = {
       rowId,
       kind,
-      description: '',
+      description: master.name,
       amount: 0,
-      masterId: '',
+      masterId: master.id,
       quantity: kind === 'item' ? 1 : 0,
       unitPrice: 0,
-      unitName: '',
+      unitName: master.unitName ?? '',
       discount: 0,
     };
     const expenseIndex =
@@ -171,13 +171,16 @@ export function PurchaseReviewPanel({
         ? [...review.lines, line]
         : [...review.lines.slice(0, expenseIndex), line, ...review.lines.slice(expenseIndex)],
     );
-    setPicker({ kind: kind === 'item' ? 'item' : 'glaccount', rowId });
+    setMasters((current) => ({ ...current, [rowId]: master }));
   }
   function removeLine(rowId: string) {
     change(
       'lines',
       review.lines.filter((line) => line.rowId !== rowId),
     );
+    clearMaster(rowId);
+  }
+  function clearMaster(rowId: string) {
     setMasters((current) =>
       Object.fromEntries(Object.entries(current).filter(([id]) => id !== rowId)),
     );
@@ -188,7 +191,8 @@ export function PurchaseReviewPanel({
       change('vendorId', master.id);
       setVendor(master.name);
     } else if (picker.kind === 'payment-term') change('paymentTerm', master.name);
-    else if (picker.rowId) {
+    else if (!picker.rowId) addLine(picker.kind === 'item' ? 'item' : 'expense', master);
+    else {
       const rowId = picker.rowId;
       const oldLine = review.lines.find((line) => line.rowId === rowId);
       const oldUnit = oldLine?.unitName;
@@ -252,7 +256,7 @@ export function PurchaseReviewPanel({
           </div>
           <PurchaseSyncBadge sync={voucher.purchaseSync} />
         </CardHeader>
-        <CardContent className="flex flex-col gap-6">
+        <CardContent className="flex min-w-0 flex-col gap-6 [overflow-wrap:anywhere]">
           {!!issues.length && (
             <Alert
               variant="destructive"
@@ -297,27 +301,15 @@ export function PurchaseReviewPanel({
           <FieldGroup className="grid gap-5 md:grid-cols-2">
             <Field data-invalid={!!issueFor('vendorId')}>
               <FieldLabel htmlFor="purchase-vendor">Pemasok Accurate</FieldLabel>
-              <div className="flex gap-2">
-                <Input
-                  id="purchase-vendor"
-                  value={vendor}
-                  readOnly
-                  aria-required
-                  {...validationProps('vendorId')}
-                  placeholder="Dipilih oleh Checked by"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label="Pilih pemasok Accurate"
-                  {...validationProps('vendorId')}
-                  disabled={!editable || saving}
-                  onClick={() => setPicker({ kind: 'vendor' })}
-                >
-                  <Search />
-                </Button>
-              </div>
+              <PurchaseMasterButton
+                id="purchase-vendor"
+                name={vendor}
+                placeholder="Pilih pemasok"
+                aria-label="Pilih pemasok Accurate"
+                {...validationProps('vendorId')}
+                disabled={!editable || saving}
+                onClick={() => setPicker({ kind: 'vendor' })}
+              />
               <FieldDescription>Vendor pada invoice: {voucher.vendor}</FieldDescription>
               {fieldError('vendorId')}
             </Field>
@@ -365,30 +357,21 @@ export function PurchaseReviewPanel({
             </Field>
             <Field>
               <FieldLabel htmlFor="purchase-term">Syarat pembayaran</FieldLabel>
-              <div className="flex gap-2">
-                <Input
-                  id="purchase-term"
-                  value={review.paymentTerm}
-                  readOnly
-                  {...validationProps('paymentTerm')}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label="Pilih syarat pembayaran Accurate"
-                  disabled={!editable || saving}
-                  onClick={() => setPicker({ kind: 'payment-term' })}
-                >
-                  <Search />
-                </Button>
-              </div>
+              <PurchaseMasterButton
+                id="purchase-term"
+                name={review.paymentTerm}
+                placeholder="Pilih syarat pembayaran"
+                aria-label="Pilih syarat pembayaran Accurate"
+                {...validationProps('paymentTerm')}
+                disabled={!editable || saving}
+                onClick={() => setPicker({ kind: 'payment-term' })}
+              />
               {fieldError('paymentTerm')}
             </Field>
             <Field>
               <FieldLabel>Cabang dan mata uang</FieldLabel>
               <p className="m-0 text-sm">
-                {company?.name} / {currency}
+                {company?.name} / {prefix}
               </p>
               <FieldDescription>
                 Cabang mengikuti tujuan Accurate untuk PT ini di Settings.
@@ -424,280 +407,81 @@ export function PurchaseReviewPanel({
               />
             </Field>
           </FieldGroup>
-          <Tabs defaultValue="item">
-            <TabsList>
-              <TabsTrigger value="item">
-                Barang &amp; Jasa{' '}
-                <TabsCount>{review.lines.filter((line) => line.kind === 'item').length}</TabsCount>
-              </TabsTrigger>
-              <TabsTrigger value="expense">
-                Biaya Lainnya{' '}
-                <TabsCount>
-                  {review.lines.filter((line) => line.kind === 'expense').length}
-                </TabsCount>
-              </TabsTrigger>
-            </TabsList>
+          <Tabs
+            className="@container min-w-0 gap-3"
+            value={activeKind}
+            onValueChange={(value) => setActiveKind(value === 'expense' ? 'expense' : 'item')}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <TabsList
+                variant="pill"
+                aria-label="Rincian faktur pembelian"
+                className="w-full max-w-full justify-start overflow-x-auto [--hover-radius:--spacing(5)] group-data-horizontal/tabs:h-10 @lg:w-fit"
+              >
+                {(['item', 'expense'] as const).map((kind) => (
+                  <TabsTrigger
+                    key={kind}
+                    value={kind}
+                    className="flex-auto group-data-[variant=pill]/tabs-list:px-4 @max-[19rem]:group-data-[variant=pill]/tabs-list:gap-1 @max-[19rem]:group-data-[variant=pill]/tabs-list:px-1 @max-[19rem]:group-data-[variant=pill]/tabs-list:text-xs"
+                  >
+                    {kind === 'item' ? 'Barang & Jasa' : 'Biaya Lainnya'}
+                    <TabsCount>
+                      {review.lines.filter((line) => line.kind === kind).length}
+                    </TabsCount>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {canEditLines && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full @lg:w-auto"
+                  disabled={saving || review.lines.length >= 200}
+                  onClick={() => setPicker({ kind: activeKind === 'item' ? 'item' : 'glaccount' })}
+                >
+                  <Plus data-icon="inline-start" />
+                  {activeKind === 'item' ? 'Tambah barang/jasa' : 'Tambah biaya'}
+                </Button>
+              )}
+            </div>
             {(['item', 'expense'] as const).map((kind) => (
-              <TabsContent value={kind} key={kind}>
-                {canEditLines && (
-                  <div className="mb-3 flex justify-end">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={saving || review.lines.length >= 200}
-                      onClick={() => addLine(kind)}
-                    >
-                      <Plus data-icon="inline-start" />
-                      {kind === 'item' ? 'Tambah barang/jasa' : 'Tambah biaya'}
-                    </Button>
-                  </div>
-                )}
-                <div className="intgrte-scrollbar overflow-auto rounded-xl border border-border">
-                  <Table
+              <TabsContent key={kind} value={kind}>
+                {activeLines.length ? (
+                  <ol
                     aria-label={
                       kind === 'item' ? 'Barang Faktur Pembelian' : 'Biaya Faktur Pembelian'
                     }
-                    className={kind === 'item' ? 'min-w-[920px]' : 'min-w-[560px]'}
+                    className="m-0 grid list-none grid-cols-1 gap-4 p-0"
                   >
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Deskripsi PV / Pilihan Accurate</TableHead>
-                        {kind === 'item' && (
-                          <>
-                            <TableHead>Kuantitas</TableHead>
-                            <TableHead>Satuan</TableHead>
-                            <TableHead>Harga</TableHead>
-                            <TableHead>Diskon</TableHead>
-                          </>
-                        )}
-                        <TableHead className="text-right">Nominal</TableHead>
-                        {canEditLines && (
-                          <TableHead>
-                            <span className="sr-only">Aksi</span>
-                          </TableHead>
-                        )}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {review.lines
-                        .filter((line) => line.kind === kind)
-                        .map((line) => {
-                          const row = rows.find((row) => row.id === line.rowId);
-                          if (!row) return null;
-                          return (
-                            <TableRow key={line.rowId}>
-                              <TableCell className="min-w-72">
-                                {canEditLines ? (
-                                  <Input
-                                    aria-label={`Deskripsi ${kind === 'item' ? 'barang/jasa' : 'biaya'} ${row.description || 'baru'}`}
-                                    className="mb-2"
-                                    value={line.description ?? ''}
-                                    maxLength={1000}
-                                    disabled={saving}
-                                    {...validationProps('description', line.rowId)}
-                                    placeholder={
-                                      kind === 'item' ? 'Deskripsi barang/jasa' : 'Deskripsi biaya'
-                                    }
-                                    onChange={(event) =>
-                                      changeLine(line.rowId, { description: event.target.value })
-                                    }
-                                  />
-                                ) : (
-                                  <p className="mb-2 mt-0 text-sm">{row.description}</p>
-                                )}
-                                {fieldError('description', line.rowId)}
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-xs text-muted-foreground">
-                                    {masters[line.rowId]
-                                      ? `${masters[line.rowId].code} / ${masters[line.rowId].name}`
-                                      : kind === 'item'
-                                        ? 'Pilih barang/jasa Accurate'
-                                        : 'Pilih akun perkiraan Accurate'}
-                                  </span>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={!editable || saving}
-                                    aria-label={`Pilih ${kind === 'item' ? 'barang' : 'akun'} untuk ${row.description}`}
-                                    {...validationProps('masterId', line.rowId)}
-                                    onClick={() =>
-                                      setPicker({
-                                        kind: kind === 'item' ? 'item' : 'glaccount',
-                                        rowId: line.rowId,
-                                      })
-                                    }
-                                  >
-                                    Pilih
-                                  </Button>
-                                </div>
-                                {fieldError('masterId', line.rowId)}
-                                {canEditLines && (
-                                  <SelectField
-                                    aria-label={`Jenis baris ${row.description}`}
-                                    value={line.kind}
-                                    onValueChange={(value) => {
-                                      const selectedKind = value === 'expense' ? 'expense' : 'item';
-                                      changeLine(line.rowId, {
-                                        kind: selectedKind,
-                                        masterId: '',
-                                        quantity: selectedKind === 'item' ? line.quantity || 1 : 0,
-                                        unitPrice:
-                                          selectedKind === 'item'
-                                            ? Math.max(0, line.amount ?? 0) / (line.quantity || 1)
-                                            : 0,
-                                        discount: 0,
-                                      });
-                                      setMasters((current) =>
-                                        Object.fromEntries(
-                                          Object.entries(current).filter(
-                                            ([id]) => id !== line.rowId,
-                                          ),
-                                        ),
-                                      );
-                                    }}
-                                  >
-                                    <SelectFieldOption value="item">
-                                      Barang &amp; Jasa
-                                    </SelectFieldOption>
-                                    <SelectFieldOption value="expense">
-                                      Biaya Lainnya
-                                    </SelectFieldOption>
-                                  </SelectField>
-                                )}
-                              </TableCell>
-                              {kind === 'item' && (
-                                <>
-                                  <TableCell>
-                                    <Input
-                                      aria-label={`Kuantitas ${row.description}`}
-                                      aria-required
-                                      {...validationProps('quantity', line.rowId)}
-                                      type="number"
-                                      min={0}
-                                      step="any"
-                                      value={line.quantity || ''}
-                                      disabled={!canEditLines || saving}
-                                      onChange={(event) =>
-                                        changeLine(line.rowId, {
-                                          quantity: Number(event.target.value),
-                                        })
-                                      }
-                                    />
-                                    {fieldError('quantity', line.rowId)}
-                                  </TableCell>
-                                  <TableCell>
-                                    <SelectField
-                                      aria-label={`Satuan ${row.description}`}
-                                      {...validationProps('unitName', line.rowId)}
-                                      value={line.unitName}
-                                      disabled={!editable || saving || !masters[line.rowId]}
-                                      onValueChange={(value) =>
-                                        changeLine(line.rowId, { unitName: value })
-                                      }
-                                    >
-                                      <SelectFieldOption value="">
-                                        {masters[line.rowId]?.itemType === 'SERVICE' &&
-                                        !masters[line.rowId]?.unitName
-                                          ? 'Tanpa satuan (jasa)'
-                                          : 'Pilih satuan'}
-                                      </SelectFieldOption>
-                                      {(
-                                        masters[line.rowId]?.units ?? [
-                                          masters[line.rowId]?.unitName ?? line.unitName,
-                                        ]
-                                      )
-                                        .filter((unit): unit is string => !!unit)
-                                        .map((unit) => (
-                                          <SelectFieldOption key={unit} value={unit}>
-                                            {unit}
-                                          </SelectFieldOption>
-                                        ))}
-                                    </SelectField>
-                                    {fieldError('unitName', line.rowId)}
-                                  </TableCell>
-                                  <TableCell>
-                                    <CurrencyInput
-                                      aria-label={`Harga ${row.description}`}
-                                      {...validationProps('unitPrice', line.rowId)}
-                                      value={String(line.unitPrice)}
-                                      fractionDigits={6}
-                                      prefix={currency}
-                                      disabled={!canEditLines || saving}
-                                      onValueChange={(value) =>
-                                        changeLine(line.rowId, { unitPrice: Number(value) })
-                                      }
-                                    />
-                                    {fieldError('unitPrice', line.rowId)}
-                                  </TableCell>
-                                  <TableCell>
-                                    <CurrencyInput
-                                      aria-label={`Diskon ${row.description}`}
-                                      {...validationProps('discount', line.rowId)}
-                                      value={String(line.discount)}
-                                      fractionDigits={6}
-                                      prefix={currency}
-                                      disabled={!canEditLines || saving}
-                                      onValueChange={(value) =>
-                                        changeLine(line.rowId, { discount: Number(value) })
-                                      }
-                                    />
-                                    {fieldError('discount', line.rowId)}
-                                  </TableCell>
-                                </>
-                              )}
-                              <TableCell className="min-w-40 whitespace-nowrap text-right font-medium">
-                                {kind === 'expense' && canEditLines ? (
-                                  <CurrencyInput
-                                    aria-label={`Nominal ${row.description || 'biaya baru'}`}
-                                    value={String(line.amount ?? 0)}
-                                    min={-2147483647}
-                                    prefix={currency}
-                                    fractionDigits={fractionDigits(currency)}
-                                    disabled={saving}
-                                    {...validationProps('amount', line.rowId)}
-                                    onValueChange={(value) =>
-                                      changeLine(line.rowId, { amount: Number(value) })
-                                    }
-                                  />
-                                ) : (
-                                  pvMoney(row.amount ?? 0, currency)
-                                )}
-                                {fieldError('amount', line.rowId)}
-                              </TableCell>
-                              {canEditLines && (
-                                <TableCell>
-                                  <Button
-                                    type="button"
-                                    size="icon"
-                                    variant="ghost"
-                                    disabled={saving}
-                                    aria-label={`Hapus ${row.description || (kind === 'item' ? 'barang/jasa baru' : 'biaya baru')}`}
-                                    onClick={() => removeLine(line.rowId)}
-                                  >
-                                    <Trash2 className="text-destructive" />
-                                  </Button>
-                                </TableCell>
-                              )}
-                            </TableRow>
-                          );
-                        })}
-                      {!review.lines.some((line) => line.kind === kind) && (
-                        <TableRow>
-                          <TableCell
-                            colSpan={(kind === 'item' ? 6 : 2) + (canEditLines ? 1 : 0)}
-                            className="py-8 text-center text-muted-foreground"
-                          >
-                            {kind === 'expense'
-                              ? 'Tidak ada biaya/pajak tambahan pada PV ini.'
-                              : 'Tidak ada baris barang/jasa.'}
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                    {activeLines.map((line, index) => (
+                      <PurchaseReviewLine
+                        key={line.rowId}
+                        number={index + 1}
+                        line={line}
+                        master={masters[line.rowId]}
+                        currency={currency}
+                        editable={editable && !saving}
+                        canEditLines={canEditLines}
+                        issues={issues.filter((issue) => issue.rowId === line.rowId)}
+                        onChange={(patch) => changeLine(line.rowId, patch)}
+                        onChangeKind={(next) => changeKind(line, next)}
+                        onPick={() =>
+                          setPicker({
+                            kind: kind === 'item' ? 'item' : 'glaccount',
+                            rowId: line.rowId,
+                          })
+                        }
+                        onRemove={() => removeLine(line.rowId)}
+                      />
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="m-0 rounded-lg border border-dashed border-border p-6 text-center text-muted-foreground">
+                    {kind === 'expense'
+                      ? 'Tidak ada biaya/pajak tambahan pada PV ini.'
+                      : 'Tidak ada baris barang/jasa.'}
+                  </p>
+                )}
               </TabsContent>
             ))}
           </Tabs>
@@ -742,6 +526,14 @@ export function PurchaseReviewPanel({
           key={`${picker.kind}:${picker.rowId ?? ''}`}
           companyId={voucher.companyId}
           kind={picker.kind}
+          selectedValue={
+            picker.kind === 'vendor'
+              ? review.vendorId
+              : picker.kind === 'payment-term'
+                ? review.paymentTerm
+                : picker.rowId && masters[picker.rowId]?.id
+          }
+          lineDescription={review.lines.find((line) => line.rowId === picker.rowId)?.description}
           initialSearch={
             picker.kind === 'vendor'
               ? voucher.vendor.slice(0, 100)

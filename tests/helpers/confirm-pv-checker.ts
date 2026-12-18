@@ -20,7 +20,7 @@ export async function confirmPVChecker(page: Page) {
       .getByRole('button', { name: 'Pilih PT Vendor Accurate', exact: true })
       .click();
     const items = page
-      .getByRole('table', { name: 'Barang Faktur Pembelian', exact: true })
+      .getByRole('list', { name: 'Barang Faktur Pembelian', exact: true })
       .getByRole('button', { name: /^Pilih barang untuk/ });
     for (let index = 0; index < (await items.count()); index++) {
       await items.nth(index).click();
@@ -31,7 +31,7 @@ export async function confirmPVChecker(page: Page) {
     }
     await page.getByRole('tab', { name: /Biaya Lainnya/ }).click();
     const expenses = page
-      .getByRole('table', { name: 'Biaya Faktur Pembelian', exact: true })
+      .getByRole('list', { name: 'Biaya Faktur Pembelian', exact: true })
       .getByRole('button', { name: /^Pilih akun untuk/ });
     for (let index = 0; index < (await expenses.count()); index++) {
       const button = expenses.nth(index);

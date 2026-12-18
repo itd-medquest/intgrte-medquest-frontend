@@ -8,6 +8,7 @@ import {
   TableBody,
   TableCell,
 } from '@/components/ui/table';
+import mobile from './payment-voucher-mobile.module.css';
 import { PurchaseSyncBadge } from './purchase-sync-badge';
 import type { Voucher } from '../types';
 export function PurchaseSyncQueue({
@@ -31,7 +32,7 @@ export function PurchaseSyncQueue({
       </CardHeader>
       <CardContent className="px-0 pb-0">
         <div className="intgrte-scrollbar overflow-auto">
-          <Table>
+          <Table className={mobile.sync}>
             <TableHeader>
               <TableRow>
                 <TableHead>PV / Vendor</TableHead>
@@ -49,7 +50,10 @@ export function PurchaseSyncQueue({
                     <strong className="block">{voucher.number}</strong>
                     <span className="text-xs text-muted-foreground">{voucher.vendor}</span>
                   </TableCell>
-                  <TableCell>{voucher.invoiceNumber}</TableCell>
+                  <TableCell>
+                    <span className="hidden mobile:inline">No. Faktur · </span>
+                    {voucher.invoiceNumber}
+                  </TableCell>
                   <TableCell>
                     <PurchaseSyncBadge sync={voucher.purchaseSync} />
                   </TableCell>

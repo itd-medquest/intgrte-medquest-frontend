@@ -7,6 +7,7 @@ export function activityNote(note: string) {
     return Number.isSafeInteger(value) ? money(value) : fallback;
   };
   return note
+    .replace(/\bIDR(?=[ \u00a0]+-?\d)/g, 'Rp')
     .replace(
       /(\b(?:total PV|total invoice sumber)\s+)(\d+)(?!\d|[.,]\d)/gi,
       (_match, label: string, digits: string) => `${label}${amount(digits)}`,

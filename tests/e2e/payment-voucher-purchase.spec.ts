@@ -54,6 +54,51 @@ async function pick(page: Page, label: string, title: string, choice: string) {
   await dialog.getByRole('button', { name: 'Pilih ' + choice, exact: true }).click();
   await expect(dialog).toBeHidden();
 }
+test('Accurate pagination only advances to a page with new choices', async ({ page }) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.vouchers = [pv()];
+  const requests: string[] = [];
+  await page.route('**/api/payment-vouchers/purchase-masters?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const query = params.get('search') ?? '';
+    const number = Number(params.get('page'));
+    requests.push(query + '/' + number);
+    const total = query === 'full' ? 20 : query === 'more' ? 21 : 8;
+    const items = Array.from({ length: total }, (_, i) => ({
+      id: String(i),
+      name: 'Term ' + (i + 1),
+      code: String(i),
+    })).slice((number - 1) * 20, number * 20);
+    return route.fulfill({ json: { items, databaseId: 'database-1' } });
+  });
+  await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
+  await page.getByRole('tab', { name: 'Faktur Pembelian' }).click();
+  await page.getByRole('button', { name: 'Pilih syarat pembayaran Accurate', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Pilih Syarat pembayaran Accurate' });
+  const next = dialog.getByRole('button', { name: 'Berikutnya' });
+  const prev = dialog.getByRole('button', { name: 'Sebelumnya' });
+  const input = dialog.getByLabel('Cari nama atau kode');
+  await expect(dialog.getByRole('listitem')).toHaveCount(8);
+  await expect(next).toBeDisabled();
+  await expect(prev).toBeDisabled();
+  expect(requests.some((request) => request.endsWith('/2'))).toBe(false);
+  await input.fill('more');
+  await input.press('Enter');
+  await expect(next).toBeEnabled();
+  await next.click();
+  await expect(dialog.getByRole('button', { name: 'Pilih Term 21', exact: true })).toBeVisible();
+  await expect(next).toBeDisabled();
+  expect(requests.filter((request) => request === 'more/2')).toHaveLength(1);
+  await prev.click();
+  await expect(next).toBeEnabled();
+  await input.fill('full');
+  await input.press('Enter');
+  await expect.poll(() => requests.includes('full/2')).toBe(true);
+  await expect(dialog.getByRole('listitem')).toHaveCount(20);
+  await expect(next).toBeDisabled();
+  await expect(prev).toBeDisabled();
+});
+
 for (const mobile of [false, true])
   test(`Checked by reviews purchase mapping and can retry after Director (${mobile ? 'mobile dark' : 'desktop'})`, async ({
     page,
@@ -71,6 +116,11 @@ for (const mobile of [false, true])
     );
     await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
     await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
+    const purchase = page.getByRole('tabpanel', { name: 'Faktur Pembelian', exact: true });
+    await expect(purchase).toContainText('PT Narwastu Indah Sejahtera / Rp');
+    for (const label of ['Harga Barang A', 'Diskon Barang A']) {
+      await expect(purchase.getByLabel(label, { exact: true }).locator('..')).toHaveText('Rp');
+    }
     await pick(page, 'Pilih pemasok Accurate', 'Pilih Pemasok Accurate', 'PT Vendor Accurate');
     await page.getByLabel('No. Form', { exact: true }).fill('147/PV-NIS/VIII/2026');
     await page.getByLabel('Tanggal invoice', { exact: true }).fill('2026-12-16');
@@ -93,6 +143,9 @@ for (const mobile of [false, true])
       'NIS - Pembelian Barang Accurate - PT Vendor Accurate',
     );
     await page.getByRole('tab', { name: /Biaya Lainnya/ }).click();
+    await expect(purchase.getByLabel('Nominal PPN', { exact: true }).locator('..')).toHaveText(
+      'Rp',
+    );
     await pick(page, 'Pilih akun untuk PPN', 'Pilih Akun perkiraan Accurate', 'Input VAT NIS');
     await pick(page, 'Pilih akun untuk PPH 23', 'Pilih Akun perkiraan Accurate', 'PPh 23');
     await expect(page.getByLabel('Nominal PPH 23', { exact: true })).toHaveValue('-20.000');
@@ -304,8 +357,173 @@ test('Checked by can select Accurate service items with no unit', async ({ page 
   await expect(page.getByLabel('Satuan Barang A', { exact: true })).toContainText(
     'Tanpa satuan (jasa)',
   );
-  await expect(page.getByRole('cell').filter({ hasText: 'Jasa Accurate' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Jasa Accurate' })).toBeVisible();
   expect(f.errors).toEqual([]);
+});
+
+test('voucher tabs follow the outer corners and fit on mobile', async ({ page }) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.vouchers = [{ ...pv(), number: 'PV/PT-MYLAB-PRIMA-INOVATIF/2026/0002' }];
+  await page.goto('/easyrecap/payment-voucher/pengajuan?id=pv-purchase');
+  const tabs = page.getByRole('tablist', { name: 'Dokumen Payment Voucher' });
+  const invoice = tabs.getByRole('tab', { name: 'Invoice sumber' });
+  for (const width of [1470, 1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 810 });
+    await invoice.hover();
+    await page.evaluate(() => document.fonts.ready);
+    const center = (element: HTMLElement | SVGElement) => {
+      const box = element.getBoundingClientRect();
+      return box.y + box.height / 2;
+    };
+    const back = page.getByRole('button', { name: 'Kembali ke Pengajuan PV' });
+    const radius = (el: HTMLElement | SVGElement) =>
+      Math.min(
+        parseFloat(getComputedStyle(el).borderTopLeftRadius),
+        el.getBoundingClientRect().height / 2,
+      );
+    expect(await tabs.evaluate(radius)).toBe(await back.evaluate(radius));
+    const title = page.locator('.page-heading h1');
+    const status = page.locator('.page-heading').getByText('Menunggu Checked by', { exact: true });
+    const right = (el: HTMLElement | SVGElement) => el.getBoundingClientRect().right;
+    const heading = page.locator('.page-heading');
+    expect(Math.abs((await heading.evaluate(right)) - (await status.evaluate(right)))).toBeLessThan(
+      2,
+    );
+    expect(await status.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(30);
+    expect(await back.evaluate(center)).toBeGreaterThan(await status.evaluate(center));
+    if (width >= 1280) {
+      expect(
+        Math.abs((await title.evaluate(center)) - (await status.evaluate(center))),
+      ).toBeLessThan(2);
+      expect(Math.abs((await tabs.evaluate(center)) - (await back.evaluate(center)))).toBeLessThan(
+        2,
+      );
+    }
+    expect(await tabs.evaluate((list) => list.scrollWidth <= list.clientWidth + 1)).toBe(true);
+  }
+  expect(
+    await tabs.getByRole('tab').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const css = getComputedStyle(button);
+        return [parseFloat(css.borderTopLeftRadius) > 0, parseFloat(css.borderTopRightRadius) > 0];
+      }),
+    ),
+  ).toEqual([
+    [true, false],
+    [false, false],
+    [false, true],
+  ]);
+  await invoice.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.getByRole('tab', { name: 'Faktur Pembelian' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+test('long purchase lines and Accurate choices stay readable across panel widths', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  const description = 'Project Jasa Keamanan Gedung Kantor dan Gudang untuk Periode Desember 2026';
+  const voucher = pv();
+  voucher.descriptionRows = {
+    recorded: [
+      { id: 'service', description, amount: 20691216 },
+      { id: 'fee', description: 'Management Fee 8%', amount: 1655297 },
+    ],
+    paid: [],
+  };
+  f.state.vouchers = [voucher];
+  const service = {
+    id: 'long-service',
+    code: 'JASA-KEAMANAN-AREA-PUSAT-01',
+    name: 'Jasa pengamanan gedung, kantor, dan area parkir untuk seluruh cabang',
+    itemType: 'SERVICE',
+  };
+  await page.route('**/api/payment-vouchers/purchase-masters?**', (route) =>
+    route.fulfill({ json: { items: [service], databaseId: 'database-1' } }),
+  );
+  await page.setViewportSize({ width: 1470, height: 810 });
+  await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
+  await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
+  const lines = page.getByRole('list', { name: 'Barang Faktur Pembelian' });
+  const dialog = page.getByRole('dialog', { name: 'Pilih Barang & Jasa Accurate' });
+  await page.getByRole('button', { name: 'Tambah barang/jasa' }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(lines.getByRole('listitem')).toHaveCount(2);
+  const first = lines.getByRole('listitem').first();
+  const picker = first.getByRole('button', { name: `Pilih barang untuk ${description}` });
+  await picker.click();
+  await expect(dialog.getByText(description, { exact: true })).toBeVisible();
+  const search = dialog.getByLabel('Cari nama atau kode');
+  await search.fill(service.code);
+  await search.press('Enter');
+  await dialog.getByText(service.code, { exact: true }).click();
+  await expect(picker).toContainText(service.name);
+  await expect(first.getByLabel(`Harga ${description}`)).toHaveValue('20.691.216');
+  await first.getByLabel(`Diskon ${description}`).fill('1000000');
+  await expect(first).toContainText(/Rp\s*19\.691\.216/);
+  const tabs = page.getByRole('tablist', { name: 'Rincian faktur pembelian' });
+  const documentTabs = page.getByRole('tablist', { name: 'Dokumen Payment Voucher' });
+  await expect(tabs).toHaveAttribute('data-variant', 'pill');
+  for (const property of ['height', 'border-top-left-radius']) {
+    const standard = await documentTabs.evaluate(
+      (el, key) => getComputedStyle(el).getPropertyValue(key),
+      property,
+    );
+    await expect(tabs).toHaveCSS(property, standard);
+  }
+  await expect(tabs.getByRole('tab')).toHaveCount(2);
+  for (const width of [1470, 1600, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 810 });
+    await page.evaluate(() => document.fonts.ready);
+    await expect
+      .poll(
+        () =>
+          tabs.evaluate((list) =>
+            [list, ...list.querySelectorAll('[role="tab"]')].every(
+              (el) =>
+                el.scrollWidth <= el.clientWidth + 1 &&
+                (el === list || getComputedStyle(el).whiteSpace === 'nowrap'),
+            ),
+          ),
+        `Wrapped or clipped purchase tabs at ${width}px`,
+      )
+      .toBe(true);
+    await expect
+      .poll(
+        () =>
+          lines.evaluate((list) =>
+            [list, ...list.querySelectorAll('input, textarea, button, [data-slot="select-value"]')]
+              .filter(
+                (el) =>
+                  el.scrollWidth > el.clientWidth + 1 ||
+                  (el instanceof HTMLTextAreaElement && el.scrollHeight > el.clientHeight + 1),
+              )
+              .map((el) => el.getAttribute('aria-label') ?? el.tagName),
+          ),
+        `Clipped controls at ${width}px`,
+      )
+      .toEqual([]);
+    if (width === 1470 || width === 390)
+      await first.screenshot({ path: `tmp/pv-purchase-lines-${width}.png` });
+  }
+  await picker.click();
+  await expect(dialog.getByRole('button', { name: `Pilih ${service.name}` })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(dialog.getByText('Terpilih')).toBeVisible();
+  await expect
+    .poll(() => dialog.evaluate((node) => node.scrollWidth <= node.clientWidth))
+    .toBe(true);
+  await dialog.screenshot({ path: 'tmp/pv-purchase-picker-mobile.png' });
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeFocused();
+  expect(f.commands).toHaveLength(0);
 });
 
 test('PV List shows unsynced PVs but only synced PVs can be selected', async ({ page }) => {

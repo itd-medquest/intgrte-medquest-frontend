@@ -40,7 +40,7 @@ export function SignatureInput({
           }
         }}
       >
-        <TabsList className="w-full">
+        <TabsList className="w-full mobile:h-11 mobile:[&>button]:text-xs phone:[&_svg]:hidden">
           <TabsTrigger value="qr">
             <QrCode data-icon="inline-start" />
             QR approval

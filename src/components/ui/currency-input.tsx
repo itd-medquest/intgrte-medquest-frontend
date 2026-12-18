@@ -66,7 +66,9 @@ export function CurrencyInput({
   });
 
   function commit(text: string, caret: number) {
-    const clean = text
+    const amount =
+      prefix === 'CNY' ? text.replace(/^\s*(-?)\s*(?:CNY|RMB|CN[¥￥]|[¥￥])\s*/i, '$1') : text;
+    const clean = amount
       .replace(/\u2212/g, '-')
       .replace(/^\s*(-?)\s*(?:Rp|IDR|USD|EUR|GBP|US\$|[$\u20ac\u00a3])\s*/i, '$1')
       .replace(/\s/g, '');

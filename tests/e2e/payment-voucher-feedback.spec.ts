@@ -356,7 +356,9 @@ for (const mobile of [false, true])
               ? '1 invoice. Total PV 42410435; total invoice sumber 8750000. Revisi pengajuan. Approval versi baru dimulai kembali.'
               : index === 9
                 ? 'Invoice 26013624, Versi 2, kode KTA, tanggal 08 DEC 2026. Sudah diformat Rp 8.750.000.'
-                : '',
+                : index === 8
+                  ? 'Rincian PV diperbarui. Total PV IDR 2.170.000 menjadi IDR 1.980.000.'
+                  : '',
       }));
       await page.reload();
       const history = page.getByRole('region', { name: 'Riwayat aktivitas', exact: true });
@@ -370,6 +372,7 @@ for (const mobile of [false, true])
       await expect(history).toContainText(
         'Invoice 26013624, Versi 2, kode KTA, tanggal 08 DEC 2026. Sudah diformat Rp 8.750.000.',
       );
+      await expect(history).toContainText('Total PV Rp 2.170.000 menjadi Rp 1.980.000.');
       const pagination = history.getByRole('navigation', {
         name: 'Riwayat aktivitas',
         exact: true,

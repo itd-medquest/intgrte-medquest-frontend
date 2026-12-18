@@ -161,7 +161,7 @@ export function DecisionDialog({
             </Field>
           </>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 mobile:grid mobile:grid-cols-1 mobile:[&>button]:min-h-11">
           <Button type="button" variant="outline" onClick={onClose}>
             Batal
           </Button>
@@ -283,7 +283,7 @@ export function CompletePayment({ list, onClose }: { list: PVList; onClose: () =
             </FieldLabel>
           </Field>
         </FieldGroup>
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 mobile:grid mobile:grid-cols-1 mobile:[&>button]:min-h-11">
           <Button type="button" variant="outline" onClick={onClose}>
             Batal
           </Button>

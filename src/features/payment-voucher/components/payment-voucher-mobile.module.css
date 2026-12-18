@@ -1,0 +1,373 @@
+.picker {
+  min-width: 900px;
+}
+@media screen and (max-width: 760px) {
+  .picker,
+  .picker thead,
+  .picker tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .picker thead {
+    z-index: 1;
+  }
+  .picker thead tr,
+  .picker thead th:first-child {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.5rem;
+  }
+  .picker thead th:not(:first-child) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .picker [role='checkbox'] {
+    width: 1.375rem;
+    height: 1.375rem;
+    flex-shrink: 0;
+  }
+  .picker tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    padding: 0.875rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .picker tbody tr td {
+    grid-column: 1/-1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .picker tbody td:first-child:not([colspan]) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .picker tbody td:nth-child(3) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .picker tbody td:nth-child(5) {
+    grid-row: 6;
+    font-weight: 600;
+  }
+
+  .page {
+    gap: 1rem;
+  }
+  .page :global(.page-heading) {
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .page :global(.page-heading) > div:empty {
+    display: none;
+  }
+  .page :global(.page-heading) h1 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+  .page > [data-slot='tabs'] {
+    gap: 1rem;
+  }
+  .summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .summary [data-slot='card'] {
+    display: flex;
+    min-width: 0;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.875rem 0.25rem;
+    text-align: center;
+  }
+  .summary [data-slot='card-header'],
+  .summary [data-slot='card-content'] {
+    min-height: 0;
+    padding: 0;
+    justify-content: start;
+    flex-direction: column;
+    align-items: center;
+  }
+  .summary [data-slot='card-content'] {
+    flex: 1;
+    justify-content: center;
+  }
+  .summary [data-slot='card-header'] svg {
+    order: -1;
+  }
+  .summary [data-slot='card-title'] {
+    display: grid;
+    align-items: center;
+    min-height: 2.7em;
+    font-size: clamp(0.6875rem, 3vw, 0.8125rem);
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+  .summary [data-slot='card-description'] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .summary strong {
+    font-size: 1.5rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    width: 100%;
+  }
+  .summary strong:has(.amount) {
+    container-type: inline-size;
+    display: grid;
+    gap: 0.25rem;
+    min-height: 1.875rem;
+    align-items: center;
+  }
+  .amount {
+    font-size: clamp(0.6875rem, 14cqi, 1.125rem);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .longAmount {
+    font-size: clamp(0.6875rem, 11cqi, 1rem);
+    letter-spacing: -0.025em;
+  }
+  .documents {
+    --card-spacing: 1rem;
+  }
+  .toolbar {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) 2.625rem;
+    gap: 0.5rem;
+  }
+  .toolbar [role='tablist'] {
+    width: 100%;
+    height: 2.625rem;
+    --hover-radius: 1.3125rem;
+  }
+  .toolbar [role='tab'] {
+    padding-inline: 0.125rem;
+    gap: 0.25rem;
+    font-size: clamp(0.6875rem, 3.3vw, 0.8125rem);
+  }
+
+  .refresh {
+    flex-basis: 2.625rem;
+  }
+  .documents > [data-slot='card-header']:has(.refresh) > :first-child {
+    flex-basis: 0;
+  }
+  .refresh > button,
+  .toolbar > button {
+    width: 2.625rem;
+    height: 2.625rem;
+    padding: 0;
+  }
+  .refresh > button span,
+  .toolbar > button span {
+    display: none;
+  }
+  .documents [data-slot='field-group'] {
+    padding-inline: 1rem;
+    grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .documents [data-slot='field-group'] > * {
+    min-width: 0;
+    gap: 0.375rem;
+  }
+  .documents [data-slot='field-group'] > :first-child,
+  .documents [data-slot='field-group'] > :nth-child(3) {
+    grid-column: 1/-1;
+  }
+  .documents [data-slot='field-group'] > :nth-child(3) {
+    order: 1;
+  }
+  .documents [data-slot='field-label'] {
+    font-size: 0.75rem;
+  }
+  .documents [data-slot='field-group'] button {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 0.8125rem;
+  }
+
+  .documents [data-slot='select-trigger'] {
+    font-size: 0.75rem;
+    padding-inline: 0.625rem;
+    gap: 0.25rem;
+  }
+  .documents [data-slot='select-trigger'] > span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .documents input::placeholder {
+    font-size: 0.8125rem;
+  }
+  @media (max-width: 374px) {
+    .documents [data-slot='field-group'] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .documents [data-slot='field-group'] > :nth-child(3) {
+      order: 0;
+    }
+    .documents input::placeholder {
+      font-size: 0.75rem;
+    }
+  }
+
+  /* Keep a single set of rows and controls for keyboard and touch users. */
+  .page :is(.tasks, .requests, .lists, .sync),
+  .page :is(.tasks, .requests, .lists, .sync) tbody {
+    display: block;
+    width: 100%;
+  }
+  .page :is(.tasks, .requests, .lists, .sync) thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .page :is(.tasks, .requests, .lists, .sync) tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem 0.75rem;
+    padding: 1rem;
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+    align-items: center;
+  }
+  .page :is(.tasks, .requests, .lists, .sync) td {
+    grid-column: 1 / -1;
+    min-width: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .page :is(.tasks, .sync) td,
+  .page :is(.requests, .lists) td:not(:nth-child(4), :nth-child(5)) {
+    padding: 0;
+  }
+  .page :is(.requests, .lists) tbody:not(:empty) {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: color-mix(in srgb, var(--surface-muted) 40%, transparent);
+    border-top: 1px solid var(--border);
+  }
+  .page :is(.requests, .lists) tbody tr {
+    gap: 0 0.5rem;
+    padding: 0.875rem;
+    border: 1px solid var(--border);
+    background: var(--card);
+  }
+  .page :is(.requests, .lists) td:nth-child(4) {
+    margin-top: 0.75rem;
+  }
+  .page :is(.requests, .lists) td:nth-child(5) {
+    margin-bottom: 0.75rem;
+  }
+  .page :is(.requests, .lists) td:nth-child(5) {
+    padding-top: 0;
+  }
+  @media (min-width: 375px) {
+    .page .lists tbody tr {
+      column-gap: 0;
+    }
+    .page .lists tbody td:nth-child(4),
+    .page .lists tbody td:nth-child(5) {
+      grid-row: 3;
+      margin: 0.75rem 0;
+      align-self: stretch;
+      display: flex;
+      justify-content: center;
+      flex-direction: column;
+      padding: 0.75rem;
+    }
+    .page .lists tbody td:nth-child(4) {
+      grid-column: 1;
+      border-radius: 0.75rem 0 0 0.75rem;
+    }
+    .page .lists tbody td:nth-child(5) {
+      grid-column: 2;
+      align-items: end;
+      border-radius: 0 0.75rem 0.75rem 0;
+      padding-left: 0;
+    }
+    .page .lists tbody td:nth-child(3) {
+      padding-right: 0.5rem;
+    }
+  }
+  .page .lists td:nth-child(2) {
+    grid-row: 1;
+    margin-bottom: 0.25rem;
+  }
+  .page .lists td:nth-child(2) span {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  .page .requests td:nth-child(2) {
+    margin-top: 0.25rem;
+  }
+  .page .requests td:nth-child(2) span:nth-child(2) {
+    display: inline;
+  }
+  .page .requests td:nth-child(2) span:nth-child(2):before {
+    content: ' · ';
+  }
+  @media (max-width: 374px) {
+    .toolbar [data-slot='tabs-count'] {
+      display: none;
+    }
+    .page :is(.requests, .lists) tbody tr td:nth-child(3),
+    .page :is(.requests, .lists) tbody tr td:last-child {
+      grid-column: 1/-1;
+    }
+    .page :is(.requests, .lists) tbody tr td:nth-child(3) {
+      grid-row: 5;
+      margin-bottom: 0.5rem;
+    }
+    .page :is(.requests, .lists) tbody tr td:last-child {
+      grid-row: 6;
+    }
+  }
+  .page :is(.tasks, .requests, .lists) td:nth-child(3) {
+    grid-column: 1;
+    grid-row: var(--action-row, 5);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .page :is(.tasks, .requests, .lists) td:last-child {
+    grid-column: 2;
+    grid-row: var(--action-row, 5);
+  }
+  .page :is(.tasks, .requests, .lists, .sync) td:last-child button {
+    min-height: 2.625rem;
+    width: 100%;
+    padding-inline: 0.875rem;
+    color: var(--primary);
+  }
+  .tasks {
+    --action-row: 4;
+  }
+  .page .tasks td:nth-child(4) {
+    grid-row: 1;
+  }
+  .page .sync td:last-child {
+    margin-top: 0.25rem;
+  }
+}

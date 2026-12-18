@@ -1,4 +1,4 @@
-export const currencies = ['IDR', 'USD', 'EUR', 'GBP'] as const;
+export const currencies = ['IDR', 'USD', 'EUR', 'GBP', 'CNY'] as const;
 export type Currency = (typeof currencies)[number];
 export const currencyOf = (value: { currency?: Currency }): Currency => value.currency ?? 'IDR';
 export const fractionDigits = (currency: Currency) => (currency === 'IDR' ? 0 : 2);
@@ -20,9 +20,10 @@ export const currencyLabels: Record<Currency, string> = {
   USD: 'Dollar AS',
   EUR: 'Euro',
   GBP: 'Poundsterling',
+  CNY: 'Chinese Yuan',
 };
 export const currencyPrefix = (currency: Currency) =>
-  ({ IDR: 'Rp', USD: 'USD', EUR: 'EUR', GBP: 'GBP' })[currency];
+  ({ IDR: 'Rp', USD: 'USD', EUR: 'EUR', GBP: 'GBP', CNY: 'CNY' })[currency];
 export function pvMoney(value: number, currency: Currency = 'IDR') {
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',

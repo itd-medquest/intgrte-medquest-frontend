@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, type ReactElement } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,7 +23,7 @@ export function SummaryFilterCard({
 }: {
   label: string;
   value?: number;
-  displayValue?: string;
+  displayValue?: string | ReactElement;
   hint: string;
   icon: LucideIcon;
   tone?: 'default' | 'brand' | 'highlight';

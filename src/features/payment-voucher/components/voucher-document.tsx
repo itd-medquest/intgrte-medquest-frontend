@@ -1,7 +1,7 @@
 ﻿'use client';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
-import QRCode from 'qrcode';
+import { signatureQR } from '../lib/signature-qr';
 import { Check, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -57,11 +57,10 @@ export function SignatureCell({
       approval.signature?.method === 'qr' &&
       approval.verificationUrl
     )
-      QRCode.toDataURL(
+      signatureQR(
         listSignature
           ? `${approval.verificationUrl}?pv=${encodeURIComponent(voucherId)}`
           : approval.verificationUrl,
-        { width: 180, margin: 1 },
       )
         .then((value) => {
           if (active) setQr(value);
@@ -97,10 +96,12 @@ export function SignatureCell({
 }
 export function VoucherDocument({
   voucher,
+  showSummary = true,
   edit,
   onJobTitleChange,
 }: {
   voucher: Voucher;
+  showSummary?: boolean;
   edit?: VoucherConfirmation;
   onJobTitleChange?: (role: ApprovalTitleRole, value: string) => void;
 }) {
@@ -165,12 +166,14 @@ export function VoucherDocument({
   ];
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="info">Payment Voucher</Badge>
-        <span className="text-xs text-muted-foreground">
-          {invoices.length} invoice / {voucher.number}
-        </span>
-      </div>
+      {showSummary && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="info">Payment Voucher</Badge>
+          <span className="text-xs text-muted-foreground">
+            {invoices.length} invoice / {voucher.number}
+          </span>
+        </div>
+      )}
       {edit && (
         <p id="pv-amount-hint" className="m-0 text-xs text-muted-foreground">
           Gunakan nominal minus untuk potongan seperti PPh. Tombol ± mengubah tanda nominal.
@@ -532,9 +535,9 @@ export function VoucherDocument({
         </details>
       )}
       <p className="m-0 text-xs leading-relaxed text-muted-foreground">
-        Paid Date terisi setelah Services menandai Selesai. Passed for Receipt memakai approval
-        Direktur pada pengajuan PV; approval Direktur atas PV List dicatat pada tracking PV List. QR
-        dapat dipindai untuk memverifikasi persetujuan.
+        Pastikan semua data PV sudah benar sebelum menyetujui. Perubahan setelah persetujuan akan
+        memerlukan pengembalian PV untuk koreksi. Periksa kembali pembagian nominal agar sesuai
+        dengan invoice sumber.
       </p>
     </div>
   );

@@ -1,4 +1,5 @@
 'use client';
+import mobile from './payment-voucher-mobile.module.css';
 import { useState } from 'react';
 import { Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -18,7 +19,7 @@ import {
 } from '@/components/ui/table';
 import { dateOnly } from '@/lib/format';
 import type { Voucher } from '../types';
-import { currencies, currencyOf, pvMoney } from '../lib/currency';
+import { currencies, currencyOf, currencyPrefix, pvMoney } from '../lib/currency';
 import { pvApprovalDate } from '../lib/list-document';
 import { voucherInvoices } from '../lib/voucher-format';
 import { PurchaseSyncBadge } from './purchase-sync-badge';
@@ -77,7 +78,7 @@ export function PVListSelector({
         </Badge>
       </CardHeader>
       <CardContent className="flex flex-col gap-4 px-0 pb-0">
-        <FieldGroup className="grid gap-4 px-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_1fr_1fr]">
+        <FieldGroup className="grid gap-4 px-5 mobile:px-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_1fr_1fr]">
           <Field>
             <FieldLabel htmlFor="pvl-search">Cari PV</FieldLabel>
             <InputGroup>
@@ -109,7 +110,7 @@ export function PVListSelector({
               <SelectFieldOption value="all">Semua mata uang</SelectFieldOption>
               {currencies.map((code) => (
                 <SelectFieldOption key={code} value={code}>
-                  {code}
+                  {currencyPrefix(code)}
                 </SelectFieldOption>
               ))}
             </SelectField>
@@ -131,10 +132,11 @@ export function PVListSelector({
           </Field>
         </FieldGroup>
         <div className="intgrte-scrollbar max-h-[26rem] overflow-auto">
-          <Table aria-label="Pilihan PV" className="min-w-[900px]">
+          <Table aria-label="Pilihan PV" className={mobile.picker}>
             <TableHeader className="sticky top-0 bg-popover">
               <TableRow>
                 <TableHead>
+                  <span className="hidden mobile:inline text-xs">Pilih semua di halaman ini</span>
                   <Checkbox
                     aria-label="Pilih semua PV pada halaman ini"
                     disabled={!selectable.length}
@@ -185,7 +187,9 @@ export function PVListSelector({
                       />
                     </TableCell>
                     <TableCell>
-                      <strong className="block whitespace-nowrap text-sm">{voucher.number}</strong>
+                      <strong className="block whitespace-nowrap text-sm mobile:whitespace-normal mobile:text-xs mobile:text-primary">
+                        {voucher.number}
+                      </strong>
                       <span className="mt-1 block text-xs text-muted-foreground">
                         {approvedAt ? dateOnly(approvedAt) : 'Tanggal approval belum tercatat'}
                       </span>

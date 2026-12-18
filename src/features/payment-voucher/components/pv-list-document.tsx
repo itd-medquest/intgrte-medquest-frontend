@@ -15,7 +15,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { dateOnly } from '@/lib/format';
 import type { PVList, Voucher } from '../types';
-import { currencyLabels, currencyOf, currencyTotals, pvMoney } from '../lib/currency';
+import { currencyLabels, currencyOf, currencyPrefix, currencyTotals, pvMoney } from '../lib/currency';
 import {
   fundingBanks,
   paymentGroups,
@@ -185,7 +185,7 @@ export function PVListDocument({
                     {currencyTotals(rows).map(({ currency, total }) => (
                       <TableRow key={currency}>
                         <TableCell colSpan={5}>
-                          Total {currencyLabels[currency]} ({currency})
+                          Total {currencyLabels[currency]} ({currencyPrefix(currency)})
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-right tabular-nums">
                           {pvMoney(total, currency)}

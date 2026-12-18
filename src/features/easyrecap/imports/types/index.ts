@@ -19,6 +19,13 @@ export type Candidate = {
     total: number;
   }[];
   accountingReviewedAt?: string;
+  difference?: {
+    messages: string[];
+    excess: number;
+    source: { subtotal: number; tax: number; total: number; outstanding: number };
+    acceptedBy?: string;
+    acceptedAt?: string;
+  };
   reviewException?: {
     reason: string;
     actorId: string;

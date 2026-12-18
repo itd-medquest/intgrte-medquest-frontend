@@ -100,13 +100,16 @@ export function currencyWords(value: number, currency: Currency) {
   const whole = Math.floor(value);
   const cents = Math.round((value - whole) * 100);
   return (
-    rupiahWords(whole).replace(/rupiah$/, currencyLabels[currency].toLowerCase()) +
+    rupiahWords(whole).replace(
+      /rupiah$/,
+      currency === 'CNY' ? 'yuan' : currencyLabels[currency].toLowerCase(),
+    ) +
     (cents
       ? ' dan ' +
         rupiahWords(cents)
           .replace(/ rupiah$/, '')
           .toLowerCase() +
-        ' sen'
+        (currency === 'CNY' ? ' fen' : ' sen')
       : '')
   );
 }

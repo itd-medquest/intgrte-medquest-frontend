@@ -12,7 +12,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { dateOnly } from '@/lib/format';
-import { currencyTotals, pvMoney } from '../lib/currency';
+import { currencyPrefix, currencyTotals, pvMoney } from '../lib/currency';
 import { roleNames, type Person, type PVList, type Voucher } from '../types';
 
 export function PVListSummary({
@@ -96,7 +96,7 @@ export function PVListSummary({
                 key={currency}
                 className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
               >
-                <dt className="text-xs text-muted-foreground">{currency}</dt>
+                <dt className="text-xs text-muted-foreground">{currencyPrefix(currency)}</dt>
                 <dd className="m-0 break-words text-right text-2xl font-semibold tracking-tight tabular-nums">
                   {pvMoney(total, currency)}
                 </dd>

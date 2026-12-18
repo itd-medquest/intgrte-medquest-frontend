@@ -28,6 +28,7 @@ test('operational start clears only obsolete PV storage; multi-invoice draft per
 }) => {
   const f = await paymentVoucherAPI(page);
   await page.addInitScript(() => {
+    if (window !== window.top) return;
     localStorage.setItem('intgrte.pv-prototype.v1:routing-user', 'demo');
     localStorage.setItem('intgrte.pv-prototype.assignments.v1', 'demo');
     localStorage.setItem('unrelated', 'retained');
@@ -43,6 +44,23 @@ test('operational start clears only obsolete PV storage; multi-invoice draft per
   const dialog = await upload(page, 2);
   await expect(dialog).toBeVisible();
   await expect.poll(async () => (await dialog.boundingBox())?.width ?? 0).toBeGreaterThan(1500);
+  await dialog.getByRole('button', { name: 'Lihat invoice sumber' }).click();
+  const source = page.getByRole('dialog', { name: 'Invoice sumber', exact: true });
+  const preview = source.locator('iframe[title]');
+  await expect(preview).toBeVisible();
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1600, height: 1000 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(() => preview.evaluate((el) => el.clientHeight))
+      .toBeGreaterThan(viewport.height * 0.65);
+    await expect
+      .poll(() => source.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBeLessThanOrEqual(1);
+  }
+  await source.getByRole('button', { name: 'Tutup', exact: true }).click();
   await dialog.getByText('Data invoice sumber (2)', { exact: true }).click();
   await expect(
     dialog
@@ -64,7 +82,17 @@ test('operational start clears only obsolete PV storage; multi-invoice draft per
     page.getByRole('article', { name: 'Dokumen PV/OP/2026/0001', exact: true }),
   ).toContainText('Pembelian alat 2');
   await page.getByRole('tab', { name: 'Invoice sumber', exact: true }).click();
-  await expect(page.locator('iframe[title]')).toBeVisible();
+  const savedPreview = page.locator('iframe[title]');
+  await expect(savedPreview).toBeVisible();
+  for (const viewport of [
+    { width: 1470, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(() => savedPreview.evaluate((el) => Math.round(el.getBoundingClientRect().height)))
+      .toBe(Math.round(viewport.height * 0.8));
+  }
   expect(f.errors).toEqual([]);
 });
 
@@ -170,9 +198,12 @@ test('approval waits for the actual signer to save an employee code and resumes 
   expect(f.commands.filter((command) => command.path.endsWith('/decision'))).toHaveLength(0);
   await code.getByLabel('Kode karyawan', { exact: true }).fill('fin-01');
   await code.getByRole('button', { name: /Simpan/ }).click();
+  await expect(code).toBeHidden();
   await expect(decision).toBeHidden();
   expect(f.actor.employeeCode).toBe('FIN-01');
-  expect(f.commands.filter((command) => command.path.endsWith('/decision'))).toHaveLength(1);
+  await expect
+    .poll(() => f.commands.filter((command) => command.path.endsWith('/decision')))
+    .toHaveLength(1);
   expect(f.errors).toEqual([]);
 });
 

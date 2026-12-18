@@ -10,7 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SelectField, SelectFieldOption } from '@/components/ui/select-field';
-import { currencyOf, currencies, currencyLabels, pvMoney } from '../lib/currency';
+import { currencyOf, currencies, currencyLabels, currencyPrefix, pvMoney } from '../lib/currency';
 import { usePaymentVoucher } from '../hooks/use-payment-voucher';
 import { savePV } from '../services/payment-voucher-api';
 import { getProfile, type UserProfile } from '@/features/auth/services/profile.service';
@@ -512,7 +512,7 @@ export function VoucherEditor({
               >
                 {currencies.map((code) => (
                   <SelectFieldOption key={code} value={code}>
-                    {code} — {currencyLabels[code]}
+                    {currencyPrefix(code)} — {currencyLabels[code]}
                   </SelectFieldOption>
                 ))}
               </SelectField>
@@ -701,9 +701,9 @@ export function VoucherEditor({
         <Modal
           title="Invoice sumber"
           onClose={() => setShowSource(false)}
-          className="w-[min(860px,calc(100vw-2rem))]"
+          className="flex h-[94dvh] max-h-[94dvh] w-[min(860px,calc(100vw-2rem))] flex-col"
         >
-          <div className="flex flex-col gap-5 p-6 mobile:p-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 px-6 py-4 mobile:px-4">
             <Field>
               <FieldLabel htmlFor="pv-preview-invoice">Invoice yang ditampilkan</FieldLabel>
               <SelectField id="pv-preview-invoice" value={active.id} onValueChange={setActiveId}>
@@ -714,7 +714,9 @@ export function VoucherEditor({
                 ))}
               </SelectField>
             </Field>
-            <InvoicePreview invoice={active} file={files[active.id]} />
+            <div className="min-h-48 flex-1 [--invoice-preview-height:100%]">
+              <InvoicePreview invoice={active} file={files[active.id]} />
+            </div>
           </div>
         </Modal>
       )}

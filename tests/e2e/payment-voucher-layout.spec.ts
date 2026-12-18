@@ -73,6 +73,28 @@ for (const mobile of [false, true])
           .getByRole('button', { name: 'Muat ulang', exact: true })
           .locator('xpath=ancestor::*[@data-slot="card-header"]'),
       ).toHaveCount(1);
+      if (path === 'approval') {
+        const tabs = list.getByRole('tablist', { name: 'Tugas persetujuan' });
+        const refresh = list.getByRole('button', { name: 'Muat ulang' });
+        await expect(tabs).toHaveAttribute('data-variant', 'pill');
+        const top = (el: HTMLElement | SVGElement) => el.getBoundingClientRect().top;
+        expect(Math.abs((await tabs.evaluate(top)) - (await refresh.evaluate(top)))).toBeLessThan(
+          2,
+        );
+        const pending = tabs.getByRole('tab', { name: 'Menunggu saya' });
+        const history = tabs.getByRole('tab', { name: 'Riwayat saya' });
+        await expect(pending).toHaveAttribute('aria-selected', 'true');
+        await history.click();
+        await expect(history).toHaveAttribute('aria-selected', 'true');
+        if (mobile) {
+          await page.setViewportSize({ width: 320, height: 810 });
+          expect(Math.abs((await tabs.evaluate(top)) - (await refresh.evaluate(top)))).toBeLessThan(
+            2,
+          );
+          await page.setViewportSize({ width: 390, height: 844 });
+        }
+        await pending.click();
+      }
       await expect(list.getByLabel('Cari dokumen')).toBeVisible();
       await expect(list.getByLabel('Perusahaan', { exact: true })).toBeVisible();
       await expect(list.getByLabel('Status dokumen', { exact: true })).toBeVisible();
@@ -352,4 +374,218 @@ test('one logged-in account sees all its approval roles and signs the current st
   expect(f.commands.at(-1)?.body.role).toBe('director');
   expect(f.commands.at(-1)?.path).toContain('/vouchers/director/decision');
   expect(f.errors).toEqual([]);
+});
+
+test('mobile approval keeps long identifiers, amount, review and decisions within the screen', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.companies[0].name = 'PT Mylab Prima Inovatif';
+  f.state.vouchers = [
+    voucher('0002', {
+      number: 'PV/PT-MYLAB-PRIMA-INOVATIF/2026/0002',
+      vendor: 'PT Mitra Layanan Indonesia',
+      total: 22495490,
+      subtotal: 22495490,
+    }),
+  ];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/easyrecap/payment-voucher/approval');
+  const task = page.locator('#pv-document-list tbody tr').first();
+  const review = task.getByRole('button', { name: 'Review' });
+  await expect(review).toBeVisible();
+  const fits = (el: HTMLElement | SVGElement) => {
+    const rect = el.getBoundingClientRect();
+    return rect.left >= -1 && rect.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1;
+  };
+  for (const width of [390, 430, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => task.evaluate(fits)).toBe(true);
+    expect(await review.evaluate(fits)).toBe(true);
+    expect(await page.getByRole('tablist', { name: 'Tugas persetujuan' }).evaluate(fits)).toBe(
+      true,
+    );
+    expect(await page.locator('#pv-filter-company').evaluate(fits)).toBe(true);
+    await page.screenshot({ path: 'tmp/approval-list-' + width + '.png' });
+    await task.screenshot({ path: 'tmp/approval-task-' + width + '.png' });
+  }
+  await review.click();
+  const confirm = page.locator('#pv-checker-reviewed');
+  await expect(confirm).toBeVisible();
+  await page.screenshot({ path: 'tmp/approval-detail.png' });
+  const approve = page.getByRole('button', { name: 'Tanda tangani & setujui', exact: true });
+  expect(await approve.evaluate(fits)).toBe(true);
+  await confirm.check();
+  await approve.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Batal' }).focus();
+  await dialog.screenshot({ path: 'tmp/approval-sign.png' });
+  expect(await dialog.evaluate(fits)).toBe(true);
+  await dialog.getByRole('button', { name: 'Batal' }).click();
+  await page.getByRole('button', { name: 'Kembalikan', exact: true }).click();
+  await expect(dialog.getByLabel('Alasan pengembalian')).toBeVisible();
+  expect(await dialog.evaluate(fits)).toBe(true);
+  expect(f.errors).toEqual([]);
+});
+
+test('mobile approval history groups decisions by document without changing desktop rows', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.companies[0].name = 'PT Mylab Prima Inovatif';
+  const pv = voucher('0001', {
+    number: 'PV/PT-MYLAB-PRIMA-INOVATIF/2026/0001',
+    vendor: 'CV WISNU CAHAYA LABEL',
+    total: 40098123,
+    subtotal: 40098123,
+    status: 'ready',
+  });
+  f.state.vouchers = [
+    {
+      ...pv,
+      approvals: pv.approvals.map((step) => ({
+        ...step,
+        status: 'approved',
+        at: '2026-12-18T03:00:00Z',
+      })),
+    },
+    voucher('0002', {
+      status: 'returned',
+      approvals: [
+        { role: 'checker', personId: 'routing-user', name: 'Routing User', status: 'returned' },
+      ],
+    }),
+  ];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/easyrecap/payment-voucher/approval');
+  await page.getByRole('tab', { name: 'Riwayat saya' }).click();
+  const history = page.getByRole('list', { name: 'Riwayat persetujuan' });
+  await expect(history.getByRole('button', { name: 'Review' })).toHaveCount(2);
+  await expect(history.getByText('Saya setujui')).toHaveCount(3);
+  await expect(history.getByText('Saya kembalikan')).toHaveCount(1);
+  await expect(history.getByText(pv.number)).toHaveCount(1);
+  for (const width of [390, 320, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect
+      .poll(() =>
+        history.evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth,
+        ),
+      )
+      .toBe(true);
+    await history.screenshot({ path: 'tmp/approval-history-' + width + '.png' });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(history).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Review', exact: true })).toHaveCount(4);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await selectOption(page.locator('#pv-filter-status'), 'approved');
+  await expect(history.getByRole('button', { name: 'Review' })).toHaveCount(1);
+  await expect(history.getByText('Saya kembalikan')).toHaveCount(0);
+  await history.getByRole('button', { name: 'Review' }).click();
+  await expect(page).toHaveURL(/id=0001/);
+  expect(f.errors).toEqual([]);
+});
+
+test('mobile document cards keep references, totals and detail actions in view', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.companies[0].name = 'PT Mylab Prima Inovatif';
+  const pv = voucher('linked', {
+    vendor: 'CV WISNU CAHAYA LABEL',
+    number: 'PV/PT-MYLAB-PRIMA-INOVATIF/2026/0001',
+    status: 'ready',
+    total: 40098123,
+  });
+  pv.approvals.forEach((step) => (step.status = 'approved'));
+  f.state.vouchers = [
+    pv,
+    { ...pv, id: 'available', number: 'PV/PT-MYLAB-PRIMA-INOVATIF/2026/0002' },
+  ];
+  f.state.lists = [
+    {
+      id: 'existing-list',
+      number: 'PVL/PT-MYLAB-PRIMA-INOVATIF/2026/0001',
+      companyId: 'pt-real',
+      voucherIds: ['linked'],
+      checkedById: 'routing-user',
+      checkedBy: 'Routing User',
+      status: 'processing',
+      version: 1,
+      createdAt: '2026-12-08T17:00:00Z',
+      notes: '',
+      history: [],
+      approvals: [],
+    },
+  ];
+  for (const path of ['pengajuan', 'pv-list', 'proses-pembayaran']) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/easyrecap/payment-voucher/' + path);
+    const list = page.locator('#pv-document-list');
+    const card = list.locator('tbody tr').first();
+    await expect(card).toContainText('40.098.123');
+    for (const width of [390, 320, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect
+        .poll(() =>
+          card.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth + 1 &&
+              el.getBoundingClientRect().right <= innerWidth,
+          ),
+        )
+        .toBe(true);
+      const summary = page.getByLabel('Ringkasan Payment Voucher', { exact: true });
+      const cards = summary.locator('[data-slot=card]');
+      await expect(cards).toHaveCount(3);
+      await expect
+        .poll(() =>
+          cards.evaluateAll((elements) =>
+            elements.every(
+              (el) =>
+                el.getBoundingClientRect().top === elements[0].getBoundingClientRect().top &&
+                el.scrollWidth <= el.clientWidth + 1 &&
+                el.querySelector('strong')!.scrollWidth <=
+                  el.querySelector('strong')!.clientWidth + 1,
+            ),
+          ),
+        )
+        .toBe(true);
+      await summary.screenshot({ path: 'tmp/approval-summary-' + path + '-' + width + '.png' });
+      await expect(card.getByRole('button', { name: 'Rincian' })).toBeVisible();
+      if (width !== 430)
+        await list.screenshot({ path: 'tmp/approval-' + path + '-' + width + '.png' });
+    }
+    if (path === 'pv-list') {
+      await page.getByRole('tab', { name: 'PV siap disusun' }).click();
+      await expect(card).toContainText('0002');
+    }
+    await card.getByRole('button', { name: 'Rincian' }).click();
+    await expect(page).toHaveURL(/\?id=/);
+  }
+  expect(f.errors).toEqual([]);
+});
+
+test('mobile summary keeps mixed currencies separate and status filters usable', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.vouchers = [
+    voucher('one', { total: 2100000000 }),
+    voucher('two', { currency: 'CNY', total: 250.75, status: 'draft' }),
+  ];
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/easyrecap/payment-voucher/pengajuan');
+  const summary = page.getByLabel('Ringkasan Payment Voucher', { exact: true });
+  const total = summary.locator('strong').first();
+  await expect(total).toContainText('2.100.000.000');
+  await expect(total).toContainText('CNY');
+  await summary.screenshot({ path: 'tmp/approval-summary-mixed.png' });
+  await summary.getByRole('button', { name: 'Filter Menunggu persetujuan' }).click();
+  await expect(page.locator('#pv-document-list tbody tr')).toHaveCount(1);
+  await summary.getByRole('button', { name: 'Filter Nilai pengajuan' }).click();
+  await expect(page.locator('#pv-document-list tbody tr')).toHaveCount(2);
 });
