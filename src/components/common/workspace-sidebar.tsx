@@ -1,7 +1,13 @@
 'use client';
+import { PaymentVoucherSidebar } from '@/features/payment-voucher/components/sidebar-menu';
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { workspacePath } from '@/lib/workspace-navigation';
+import {
+  accessibleHome,
+  accessibleModules,
+  canAccessView,
+  workspacePath,
+} from '@/lib/workspace-navigation';
 import type { LucideIcon } from 'lucide-react';
 import { Settings, ShieldCheck, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -95,7 +101,7 @@ export function WorkspaceSidebar({
         )}
       >
         <Link
-          href={workspacePath(activeModule, 'dashboard')}
+          href={accessibleHome(actor, activeModule) ?? '/login'}
           prefetch={false}
           onNavigate={onCloseMobile}
           aria-label="intgrte beranda"
@@ -130,14 +136,31 @@ export function WorkspaceSidebar({
           <X data-icon="inline-start" />
         </Button>
       </div>
-      <ModuleSwitch value={activeModule} onChange={onModuleChange} collapsed={collapsed} />
+      <ModuleSwitch
+        available={accessibleModules(actor)}
+        value={activeModule}
+        onChange={onModuleChange}
+        collapsed={collapsed}
+      />
       <div
         className={cn('mb-3 h-3 px-3 text-[10px] font-medium text-muted-foreground', labelClass)}
       >
         Ruang kerja
       </div>
-      <nav aria-label="Menu modul">{items.map(link)}</nav>
-      {actor.role === 'super_admin' && (
+      <nav aria-label="Menu modul">
+        {items.filter((item) => item.id !== 'users').map(link)}
+        {activeModule === 'recap' && (
+          <PaymentVoucherSidebar
+            actor={actor}
+            view={view}
+            collapsed={collapsed}
+            onNavigate={onCloseMobile}
+          />
+        )}
+        {items.filter((item) => item.id === 'users').map(link)}
+      </nav>
+      {(canAccessView(actor, 'settings', activeModule) ||
+        canAccessView(actor, 'audit', activeModule)) && (
         <>
           <div
             className={cn(
@@ -148,8 +171,10 @@ export function WorkspaceSidebar({
             Pengaturan
           </div>
           <nav aria-label="Pengaturan akun" className={cn(collapsed && 'min-[761px]:mt-4')}>
-            {link({ id: 'settings', label: 'Settings', icon: Settings })}
-            {link({ id: 'audit', label: 'Audit Log', icon: ShieldCheck })}
+            {canAccessView(actor, 'settings', activeModule) &&
+              link({ id: 'settings', label: 'Settings', icon: Settings })}
+            {canAccessView(actor, 'audit', activeModule) &&
+              link({ id: 'audit', label: 'Audit Log', icon: ShieldCheck })}
           </nav>
         </>
       )}

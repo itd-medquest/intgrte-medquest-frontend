@@ -30,7 +30,7 @@ test('login returns to the requested Command page after refresh', async ({ page 
   await page.reload();
   await login(page);
   await expect(page).toHaveURL(/\/command\/account$/);
-  await expect(page.getByRole('heading', { name: 'Keamanan akun Anda.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Profil dan keamanan akun Anda.', exact: true })).toBeVisible();
   expect(f.reads).not.toContain('/dashboard');
   expect(f.errors).toEqual([]);
 });
@@ -67,14 +67,14 @@ test('logout opens /login without retaining an unintended destination', async ({
 test('an expired session returns to /login and preserves the current page for reauthentication', async ({ page }) => {
   const f = await workspaceRoutingApi(page);
   await page.goto('/command/account');
-  await expect(page.getByRole('heading', { name: 'Keamanan akun Anda.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Profil dan keamanan akun Anda.', exact: true })).toBeVisible();
   f.state.signedIn = false;
   await page.evaluate(() => window.dispatchEvent(new Event('imp:session-expired')));
   await expect(page).toHaveURL(/\/login\?next=.*reason=session-expired/);
   await expect(page.getByRole('alert').filter({ hasText: 'Sesi Anda berakhir' })).toBeVisible();
   await login(page);
   await expect(page).toHaveURL(/\/command\/account$/);
-  await expect(page.getByRole('heading', { name: 'Keamanan akun Anda.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Profil dan keamanan akun Anda.', exact: true })).toBeVisible();
   expect(f.errors).toEqual([]);
 });
 

@@ -1,5 +1,6 @@
 import {
   canAccessView,
+  accessibleHome,
   validRouteIdentifier,
   workspaceLocation,
   workspacePath,
@@ -47,8 +48,8 @@ export function loginPath(returnTo?: string, reason?: 'session-expired') {
 
 export function destinationAfterLogin(returnTo: string | null | undefined, actor: Actor) {
   const destination = workspaceDestination(returnTo);
-  if (!destination) return defaultDestination;
-  return canAccessView(actor, destination.location.view)
+  if (!destination) return accessibleHome(actor) ?? defaultDestination;
+  return canAccessView(actor, destination.location.view, destination.location.module)
     ? destination.path
-    : workspacePath(destination.location.module, 'dashboard');
+    : (accessibleHome(actor, destination.location.module) ?? defaultDestination);
 }

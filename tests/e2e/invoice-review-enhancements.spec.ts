@@ -313,7 +313,8 @@ for (const mobile of [false, true])
     await page.setViewportSize({ width: mobile ? 390 : 2200, height: mobile ? 844 : 1100 });
     await openReview(page, mobile, !mobile);
     const dialog = page.getByRole('dialog');
-    if (!mobile) expect((await dialog.boundingBox())!.width).toBeCloseTo(2120, 0);
+    if (!mobile)
+      await expect.poll(async () => (await dialog.boundingBox())?.width).toBeCloseTo(2120, 0);
     await dialog.getByRole('button', { name: 'Tambah item', exact: true }).click();
     const form = dialog.getByRole('form', { name: 'Form tambah item', exact: true });
     await form
@@ -1135,4 +1136,115 @@ test('discount disclosure interpolates across frames instead of appearing at its
   expect(samples.at(-1)!.opacity).toBeCloseTo(1, 2);
   await page.screenshot({ path: 'tmp/discount-smooth-reveal.png' });
   expect(f.errors).toEqual([]);
+});
+
+for (const mobile of [false, true]) {
+  test(`Finance corrects Redeemed on a PDF draft (${mobile ? 'mobile' : 'desktop'})`, async ({
+    page,
+  }) => {
+    const { batch } = await fixture(page);
+    const invoice = batch.rows[0].candidate;
+    invoice.sourceSubtotalBeforeDiscount = 250000;
+    invoice.subtotal = 250000;
+    const benefit = invoice.items[1];
+    benefit.redeemed = false;
+    delete benefit.redemptionNote;
+    let saved = false;
+    await page.route('**/api/imports/review-batch/rows/review-row/redemptions', async (route) => {
+      expect(route.request().method()).toBe('PATCH');
+      expect(route.request().postDataJSON()).toEqual({
+        version: 1,
+        itemIds: ['redeemed-1'],
+        reason: 'Paket sesuai PDF',
+      });
+      saved = true;
+      benefit.redeemed = true;
+      benefit.discount = 0;
+      benefit.redemptionNote = 'Manual: Paket sesuai PDF';
+      batch.version++;
+      await route.fulfill({ json: batch });
+    });
+    await page.setViewportSize({ width: mobile ? 390 : 1440, height: 850 });
+    await openReview(page, mobile);
+    const trigger = page.getByRole('button', { name: 'Atur Redeemed Layanan Redeemed' });
+    const trash = page.getByRole('button', { name: 'Hapus item Layanan Redeemed' });
+    const center = (el: HTMLElement | SVGElement) => {
+      const box = el.getBoundingClientRect();
+      return box.x + box.width / 2;
+    };
+    await expect
+      .poll(async () => Math.abs((await trigger.evaluate(center)) - (await trash.evaluate(center))))
+      .toBeLessThan(1);
+    expect(await trigger.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(
+      await trash.evaluate((el) => el.getBoundingClientRect().top),
+    );
+    await trigger.click();
+    const dialog = page.getByRole('dialog', { name: 'Atur Redeemed', exact: true });
+    const save = dialog.getByRole('button', { name: 'Simpan Redeemed' });
+    await expect(save).toBeDisabled();
+    await expect(dialog.getByRole('checkbox', { name: 'Layanan Redeemed' })).toBeChecked();
+    await dialog.getByLabel('Alasan koreksi').fill('Paket sesuai PDF');
+    const wrong = dialog.getByRole('checkbox', { name: 'Layanan Uji' });
+    await wrong.check();
+    await expect(save).toBeEnabled();
+    await wrong.uncheck();
+    await dialog.getByRole('checkbox', { name: 'Layanan Redeemed' }).check();
+    await expect(save).toBeEnabled();
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await save.click();
+    await expect(dialog).toBeHidden();
+    expect(saved).toBe(true);
+    await expect(page.getByLabel('Informasi redeem invoice')).toContainText('100.000');
+    await trigger.click();
+    await expect(dialog.getByRole('checkbox', { name: 'Layanan Redeemed' })).toBeChecked();
+    await dialog.getByLabel('Alasan koreksi').fill('Konfirmasi ulang');
+    await expect(dialog.getByRole('button', { name: 'Simpan Redeemed' })).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Batal' }).click();
+  });
+}
+
+test('Finance confirms PDF differences only after checking and can cancel safely', async ({
+  page,
+}) => {
+  const { batch } = await fixture(page, false, { mapped: true });
+  const c = batch.rows[0].candidate;
+  batch.recovery = { invoiceId: 'prior', originBatchId: 'original', status: 'DRAFT' };
+  delete c.accountingReviewedAt;
+  c.packageName = 'Paket uji';
+  c.difference = {
+    source: { subtotal: 160000, tax: 0, total: 160000, outstanding: 10000 },
+    excess: 0,
+    messages: ['Total faktur dari Rp160.000 menjadi Rp150.000.'],
+  };
+  const sent: unknown[] = [];
+  await page.route('**/api/imports/review-batch/submit', async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ...batch, status: 'SUBMITTED' } });
+  });
+  await openReview(page);
+  await expect(page.getByText('Catatan selisih dengan PDF')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Siap dengan catatan' })).toBeVisible();
+  await expect(page.getByText(/Koreksi Rp\s*150\.000/)).toBeVisible();
+  const submit = page.getByRole('button', { name: 'Submit Faktur ke Accurate' });
+  await expect(submit).toBeDisabled();
+  await page.getByRole('checkbox', { name: /Saya telah memeriksa/ }).check();
+  await submit.click();
+  const modal = page.getByRole('dialog', { name: 'Masih ada selisih dengan PDF' });
+  await expect(modal).toContainText('Yakin ingin mengirim faktur ke Accurate');
+  await expect(modal).toContainText(c.difference.messages[0]);
+  await modal.getByRole('button', { name: 'Batal' }).click();
+  expect(sent).toEqual([]);
+  await submit.click();
+  await modal.getByRole('button', { name: 'Ya, kirim ke Accurate' }).click();
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      {
+        version: 1,
+        rowIds: ['review-row'],
+        accountingReviewed: true,
+        acceptedDifferences: ['review-row'],
+      },
+    ]);
 });

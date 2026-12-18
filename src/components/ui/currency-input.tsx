@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from './input-group';
 
 /** Canonical values use a decimal point; the editable display uses Indonesian separators. */
@@ -23,6 +23,7 @@ type CurrencyInputProps = Omit<
   max?: number;
   suffix?: ReactNode;
   showPrefix?: boolean;
+  prefix?: string;
 };
 
 export function CurrencyInput({
@@ -37,11 +38,17 @@ export function CurrencyInput({
   onPaste,
   suffix,
   showPrefix = true,
+  prefix = 'Rp',
   ...props
 }: CurrencyInputProps) {
   const input = useRef<HTMLInputElement>(null);
   const selection = useRef<number | null>(null);
-  const display = displayCurrency(value);
+  const [pendingMinus, setPendingMinus] = useState(false);
+  const display = displayCurrency(
+    pendingMinus && min < 0 && (!value || Number(value) === 0) && !value.startsWith('-')
+      ? '-' + value
+      : value,
+  );
 
   useLayoutEffect(() => {
     const control = input.current;
@@ -59,20 +66,32 @@ export function CurrencyInput({
   });
 
   function commit(text: string, caret: number) {
-    const clean = text.replace(/^\s*Rp\s*/i, '').replace(/\s/g, '');
-    if (!/^[\d.,]*$/.test(clean) || (clean.match(/,/g)?.length ?? 0) > 1) return;
-    const raw = clean.replace(/\./g, '').replace(',', '.');
+    const amount =
+      prefix === 'CNY' ? text.replace(/^\s*(-?)\s*(?:CNY|RMB|CN[¥￥]|[¥￥])\s*/i, '$1') : text;
+    const clean = amount
+      .replace(/\u2212/g, '-')
+      .replace(/^\s*(-?)\s*(?:Rp|IDR|USD|EUR|GBP|US\$|[$\u20ac\u00a3])\s*/i, '$1')
+      .replace(/\s/g, '');
+    if (
+      !(min < 0 ? /^-?[\d.,]*$/ : /^[\d.,]*$/).test(clean) ||
+      (clean.match(/,/g)?.length ?? 0) > 1
+    )
+      return;
+    const negative = clean.startsWith('-');
+    const raw = clean.replace(/^-/, '').replace(/\./g, '').replace(',', '.');
     const [whole, fraction] = raw.split('.');
     if ((fraction?.length ?? 0) > fractionDigits) return;
-    const normalized =
+    const unsigned =
       (whole.replace(/^0+(?=\d)/, '') || (fraction !== undefined ? '0' : '')) +
       (fraction === undefined ? '' : `.${fraction}`);
+    const normalized = unsigned ? (negative ? '-' : '') + unsigned : '';
+    setPendingMinus(negative && (!unsigned || Number(unsigned) === 0));
     // Restore the logical digit position after grouping separators have been inserted.
     const logicalPosition =
       text.slice(0, caret).replace(/[^\d,]/g, '').length +
       (!whole && fraction !== undefined && caret > 0 ? 1 : 0);
-    const formatted = displayCurrency(normalized);
-    let position = 0;
+    const formatted = displayCurrency(normalized || (negative ? '-' : ''));
+    let position = formatted.startsWith('-') && caret > 0 ? 1 : 0;
     let logical = 0;
     while (position < formatted.length && logical < logicalPosition) {
       if (/[\d,]/.test(formatted[position])) logical++;
@@ -86,7 +105,7 @@ export function CurrencyInput({
     <InputGroup className={className}>
       {showPrefix && (
         <InputGroupAddon align="inline-start">
-          <InputGroupText aria-hidden="true">Rp</InputGroupText>
+          <InputGroupText aria-hidden="true">{prefix}</InputGroupText>
         </InputGroupAddon>
       )}
       <InputGroupInput
@@ -103,7 +122,7 @@ export function CurrencyInput({
           const text = event.clipboardData.getData('text').trim();
           // Also accept an unformatted decimal from a spreadsheet/API when unambiguous.
           const localized =
-            /^\d+\.\d+$/.test(text) && text.split('.')[1].length !== 3
+            /^-?\d+\.\d+$/.test(text) && text.split('.')[1].length !== 3
               ? text.replace('.', ',')
               : text;
           event.preventDefault();

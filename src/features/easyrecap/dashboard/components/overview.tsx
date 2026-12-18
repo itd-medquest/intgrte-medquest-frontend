@@ -87,7 +87,9 @@ export function Overview({
           <CardHeader className="panel-head flex items-center justify-between py-5 px-5.25 gap-3.75 wide:p-5.75 compact:py-4.5 compact:px-4.25">
             <div>
               <CardTitle>Aktivitas sinkronisasi</CardTitle>
-              <CardDescription>Faktur berdasarkan upload; penerimaan berdasarkan pembayaran</CardDescription>
+              <CardDescription>
+                Faktur berdasarkan upload; penerimaan berdasarkan pembayaran
+              </CardDescription>
             </div>
             <span className="small-tag inline-flex items-center text-[10px] border border-solid border-line rounded-[5px] py-1 px-2 text-muted-foreground whitespace-nowrap">
               Harian
@@ -185,14 +187,28 @@ export function Overview({
               <CardTitle>Kesehatan integrasi</CardTitle>
               <CardDescription>Hasil pengiriman aktual dalam periode terpilih</CardDescription>
             </div>
-            <span aria-hidden="true" className={cn('inline-block size-1.5 shrink-0 rounded-full', healthEmpty ? 'bg-muted-foreground' : data.health?.failed ? 'bg-warning-foreground' : 'bg-success-foreground')} />
+            <span
+              aria-hidden="true"
+              className={cn(
+                'inline-block size-1.5 shrink-0 rounded-full',
+                healthEmpty
+                  ? 'bg-muted-foreground'
+                  : data.health?.failed
+                    ? 'bg-warning-foreground'
+                    : 'bg-success-foreground',
+              )}
+            />
           </CardHeader>
           <CardContent className="grid grid-cols-1 p-0 tablet:grid-cols-[140px_minmax(0,1fr)] tablet:items-center tablet:gap-5 tablet:px-5 tablet:pb-5 mobile:grid-cols-[112px_minmax(0,1fr)] mobile:gap-3 mobile:px-4">
             <div
               className="progress-ring relative mx-auto my-5 size-44 rounded-full p-3 chart-health-entrance tablet:my-0 tablet:size-32 tablet:p-2.5 mobile:size-28"
               style={{ '--ring-offset': 1 - ringRate / 100 } as React.CSSProperties}
               role="img"
-              aria-label={healthEmpty ? 'Belum ada hasil pengiriman aktual' : `Keberhasilan sinkronisasi ${data.rate}%`}
+              aria-label={
+                healthEmpty
+                  ? 'Belum ada hasil pengiriman aktual'
+                  : `Keberhasilan sinkronisasi ${data.rate}%`
+              }
             >
               <svg
                 className="health-ring-svg absolute inset-0 w-full h-full [transform:rotate(135deg)] overflow-visible"
@@ -240,12 +256,14 @@ export function Overview({
               </span>
               <span>
                 <i className="legend-dot inline-block w-1.5 h-1.5 rounded-full shrink-0 orange bg-[#d9a365]" />
-                {data.health ? 'Hasil kirim bermasalah' : 'Butuh perhatian'}<strong>{data.health?.failed ?? s.failed}</strong>
+                {data.health ? 'Hasil kirim bermasalah' : 'Butuh perhatian'}
+                <strong>{data.health?.failed ?? s.failed}</strong>
               </span>
               {data.health && (
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  {data.health.synced} berhasil dari {data.health.completed} hasil pengiriman aktual.
-                  {' '}Draft, antrean, proses berjalan, validasi sebelum kirim, dokumen lokal, dan simulasi tidak masuk persentase.
+                  {data.health.synced} berhasil dari {data.health.completed} hasil pengiriman
+                  aktual. Draft, antrean, proses berjalan, validasi sebelum kirim, dokumen lokal,
+                  dan simulasi tidak masuk persentase.
                 </p>
               )}
             </div>
@@ -285,13 +303,17 @@ export function Overview({
                   {data.recent.map((i) => (
                     <TableRow key={i.id}>
                       <TableCell>
-                        <Button
-                          className="invoice-link"
-                          onClick={() => onInvoice(i)}
-                          variant="link"
-                        >
-                          {i.number}
-                        </Button>
+                        {canUpload ? (
+                          <Button
+                            className="invoice-link"
+                            onClick={() => onInvoice(i)}
+                            variant="link"
+                          >
+                            {i.number}
+                          </Button>
+                        ) : (
+                          <span className="font-medium">{i.number}</span>
+                        )}
                         <span className="cell-sub block mt-1.25 text-[10px] text-muted-foreground">
                           {i.customer}
                         </span>
@@ -300,21 +322,31 @@ export function Overview({
                         {money(i.total)}
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={i.dashboardStatus === 'simulation' ? 'Simulasi' : i.dashboardStatus === 'failed' ? 'NEEDS_REVIEW' : i.syncStatus} />
+                        <StatusBadge
+                          status={
+                            i.dashboardStatus === 'simulation'
+                              ? 'Simulasi'
+                              : i.dashboardStatus === 'failed'
+                                ? 'NEEDS_REVIEW'
+                                : i.syncStatus
+                          }
+                        />
                       </TableCell>
                       <TableCell className="muted text-muted-foreground small text-[11px]">
                         {dateTime(i.updatedAt)}
                       </TableCell>
                       <TableCell>
-                        <Button
-                          className="icon-button inline-flex items-center justify-center mobile:min-w-8.5"
-                          aria-label={`Detail ${i.number}`}
-                          onClick={() => onInvoice(i)}
-                          variant="ghost"
-                          size="icon"
-                        >
-                          <ArrowRight size={16} data-icon="inline-start" />
-                        </Button>
+                        {canUpload && (
+                          <Button
+                            className="icon-button inline-flex items-center justify-center mobile:min-w-8.5"
+                            aria-label={`Detail ${i.number}`}
+                            onClick={() => onInvoice(i)}
+                            variant="ghost"
+                            size="icon"
+                          >
+                            <ArrowRight size={16} data-icon="inline-start" />
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

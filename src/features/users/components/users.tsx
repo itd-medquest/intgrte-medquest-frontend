@@ -1,4 +1,7 @@
 'use client';
+import { PVAssignmentEditor } from './pv-assignment-editor';
+import { UserAccessEditor } from './user-access-editor';
+import { effectiveAccess, roleAccess, workspaceLabels } from '@/lib/access';
 import { Loading, Modal } from '@/components/ui';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -25,7 +28,7 @@ import { cn } from '@/lib/cn';
 import { dateOnly } from '@/lib/format';
 import { roleLabels } from '@/lib/labels';
 import { type Actor } from '@/types';
-import { LoaderCircle, Pencil, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
+import { LoaderCircle, Pencil, ShieldCheck, Trash2, UserPlus, Users, Workflow } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 export function UsersView({
   actor,
@@ -38,6 +41,7 @@ export function UsersView({
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<Actor | 'new' | null>(null);
+  const [pvUser, setPVUser] = useState<Actor | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Actor | null>(null);
   const [deleting, setDeleting] = useState(false);
   async function confirmDelete() {
@@ -92,7 +96,9 @@ export function UsersView({
         <CardHeader className="panel-head flex items-center justify-between py-5 px-5.25 gap-3.75 wide:p-5.75 compact:py-4.5 compact:px-4.25">
           <div>
             <CardTitle>Pengguna & hak akses</CardTitle>
-            <CardDescription>Role diterapkan pada menu dan setiap tindakan API.</CardDescription>
+            <CardDescription>
+              Super Admin mengatur role, ruang kerja, dan akses menu setiap pengguna.
+            </CardDescription>
           </div>
           <ShieldCheck size={20} />
         </CardHeader>
@@ -106,6 +112,7 @@ export function UsersView({
                   <TableRow>
                     <TableHead>PENGGUNA</TableHead>
                     <TableHead>ROLE</TableHead>
+                    <TableHead>AKSES RUANG KERJA</TableHead>
                     <TableHead>STATUS</TableHead>
                     <TableHead>TERDAFTAR</TableHead>
                     <TableHead>
@@ -148,6 +155,16 @@ export function UsersView({
                         </span>
                       </TableCell>
                       <TableCell>
+                        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                          {effectiveAccess(u).map((grant) => (
+                            <span key={grant.workspace}>
+                              {workspaceLabels[grant.workspace]} / {grant.menus.length} menu
+                            </span>
+                          ))}
+                          {!effectiveAccess(u).length && <span>Belum ada akses</span>}
+                        </div>
+                      </TableCell>
+                      <TableCell>
                         <span
                           className={cn(
                             `badge inline-flex items-center gap-1.25 rounded-[5px] whitespace-nowrap font-medium bg-muted/50 text-muted-foreground text-[10px] py-1.25 px-2 mobile:text-[9px] leading-[1.2] ${u.active ? 'synced' : 'pending'}`,
@@ -162,6 +179,15 @@ export function UsersView({
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-2">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Atur Payment Voucher ${u.name}`}
+                            title="Penugasan Payment Voucher"
+                            onClick={() => setPVUser(u)}
+                          >
+                            <Workflow data-icon="inline-start" />
+                          </Button>
                           <Button
                             className="icon-button inline-flex items-center justify-center mobile:min-w-8.5"
                             disabled={u.id === actor.id || deleting}
@@ -209,20 +235,30 @@ export function UsersView({
             <span className="role-badge py-1.25 px-2 inline-flex items-center bg-muted/50 rounded-[5px] text-muted-foreground text-[10px] finance">
               Finance
             </span>
-            <p>Dashboard, invoice, pengambilan data, sinkronisasi, retry, dan export.</p>
+            <p>
+              Paket awal: Dashboard, Faktur dan Penerimaan Penjualan di Easy Recap, serta Dashboard
+              Command.
+            </p>
           </div>
           <div>
             <span className="role-badge py-1.25 px-2 inline-flex items-center bg-muted/50 rounded-[5px] text-muted-foreground text-[10px] viewer">
               Viewer
             </span>
-            <p>Melihat dashboard dan detail invoice untuk monitoring operasional.</p>
+            <p>Paket awal: Dashboard Easy Recap dan Command. Akses menu dapat disesuaikan.</p>
           </div>
         </div>
       </Card>
+      {pvUser && <PVAssignmentEditor user={pvUser} onClose={() => {
+        setPVUser(null);
+        void load().catch(error=>setError(error.message));
+      }} />}
       {editing && (
         <UserForm
           user={editing}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null);
+            void load().catch((error) => setError(error.message));
+          }}
           run={run}
           saved={async () => {
             await load();
@@ -286,20 +322,40 @@ function UserForm({
   const [email, setEmail] = useState(isNew ? '' : user.email);
   const [password, setPassword] = useState('');
   const [role, setRole] = useState(isNew ? 'viewer' : user.role);
+  const [access, setAccess] = useState(isNew ? roleAccess('viewer') : effectiveAccess(user));
+  const [saveError, setSaveError] = useState('');
   const [active, setActive] = useState(isNew || user.active);
   const [busy, setBusy] = useState(false);
   return (
-    <Modal title={isNew ? 'Tambah pengguna' : 'Edit akses pengguna'} onClose={onClose}>
+    <Modal
+      title={isNew ? 'Tambah pengguna' : 'Edit akses pengguna'}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
       <form
         className="user-form p-5.75"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (busy) return;
           setBusy(true);
+          setSaveError('');
           await run(
             async () => {
-              if (isNew) await createUser({ name, email, password, role });
-              else await updateUser(user.id, { role, active });
-              await saved();
+              try {
+                if (isNew) await createUser({ name, email, password, role, access });
+                else
+                  await updateUser(user.id, {
+                    role,
+                    active,
+                    access,
+                    accessVersion: user.accessVersion ?? 0,
+                  });
+                await saved();
+              } catch (error) {
+                setSaveError(error instanceof Error ? error.message : 'Pengaturan gagal disimpan.');
+                throw error;
+              }
             },
             isNew ? 'Pengguna berhasil ditambahkan.' : 'Akses diperbarui dan sesi lama dicabut.',
           );
@@ -307,76 +363,92 @@ function UserForm({
         }}
       >
         <FieldGroup>
-          <Field>
-            <FieldLabel className="flex w-full flex-col items-stretch gap-2">
-              Nama
-              <Input
-                value={name}
-                required
-                minLength={2}
-                disabled={!isNew}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </FieldLabel>
-          </Field>
-          <Field>
-            <FieldLabel className="flex w-full flex-col items-stretch gap-2">
-              Email
-              <Input
-                type="email"
-                value={email}
-                required
-                disabled={!isNew}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </FieldLabel>
-          </Field>
-          {isNew && (
+          {saveError && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {saveError} Tutup form dan muat ulang daftar sebelum mencoba kembali.
+              </AlertDescription>
+            </Alert>
+          )}
+          <fieldset disabled={busy} className="flex min-w-0 flex-col gap-5">
             <Field>
               <FieldLabel className="flex w-full flex-col items-stretch gap-2">
-                Password awal
+                Nama
                 <Input
-                  type="password"
-                  autoComplete="new-password"
+                  value={name}
                   required
-                  minLength={12}
-                  maxLength={128}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={2}
+                  disabled={!isNew}
+                  onChange={(e) => setName(e.target.value)}
                 />
-                <span className="field-help font-normal -mt-1.75 text-[10px] text-muted-foreground leading-[1.8]">
-                  Minimal 12 karakter. Bagikan kepada pengguna melalui saluran internal.
-                </span>
               </FieldLabel>
             </Field>
-          )}
-          <Field>
-            <FieldLabel className="flex w-full flex-col items-stretch gap-2">
-              Role
-              <SelectField value={role} onValueChange={(e) => setRole(e)}>
-                {Object.entries(roleLabels).map(([value, label]) => (
-                  <SelectFieldOption key={value} value={value}>
-                    {label}
-                  </SelectFieldOption>
-                ))}
-              </SelectField>
-            </FieldLabel>
-          </Field>
-          {!isNew && (
-            <Field className="checkbox-label flex-row items-center gap-2 font-normal text-[11px]">
+            <Field>
               <FieldLabel className="flex w-full flex-col items-stretch gap-2">
+                Email
+                <Input
+                  type="email"
+                  value={email}
+                  required
+                  disabled={!isNew}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </FieldLabel>
+            </Field>
+            {isNew && (
+              <Field>
+                <FieldLabel className="flex w-full flex-col items-stretch gap-2">
+                  Password awal
+                  <Input
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={12}
+                    maxLength={128}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <span className="field-help font-normal -mt-1.75 text-[10px] text-muted-foreground leading-[1.8]">
+                    Minimal 12 karakter. Bagikan kepada pengguna melalui saluran internal.
+                  </span>
+                </FieldLabel>
+              </Field>
+            )}
+            <Field>
+              <FieldLabel className="flex w-full flex-col items-stretch gap-2">
+                Role
+                <SelectField
+                  value={role}
+                  onValueChange={(value) => {
+                    setRole(value);
+                    setAccess(roleAccess(value));
+                  }}
+                >
+                  {Object.entries(roleLabels).map(([value, label]) => (
+                    <SelectFieldOption key={value} value={value}>
+                      {label}
+                    </SelectFieldOption>
+                  ))}
+                </SelectField>
+              </FieldLabel>
+            </Field>
+            <UserAccessEditor role={role} value={access} onChange={setAccess} disabled={busy} />
+            {!isNew && (
+              <Field orientation="horizontal">
                 <Checkbox
+                  id="user-active"
                   checked={active}
                   onCheckedChange={(checked) => setActive(checked === true)}
-                />{' '}
-                Akun aktif
-              </FieldLabel>
-            </Field>
-          )}
+                />
+                <FieldLabel htmlFor="user-active">Akun aktif</FieldLabel>
+              </Field>
+            )}
+          </fieldset>
           <div className="form-actions flex justify-end gap-2.25 mt-1.25">
             <Button
               type="button"
               className="button inline-flex items-center justify-center whitespace-nowrap secondary"
+              disabled={busy}
               onClick={onClose}
               variant="outline"
             >
@@ -387,7 +459,7 @@ function UserForm({
               disabled={busy}
               variant="default"
             >
-              Simpan pengguna
+              {busy ? 'Menyimpan...' : 'Simpan pengguna'}
             </Button>
           </div>
         </FieldGroup>

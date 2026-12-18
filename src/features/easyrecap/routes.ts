@@ -4,6 +4,11 @@ export const easyRecapRoutes = {
   prefix: '/easyrecap',
   pages: {
     dashboard: 'dashboard',
+    pvHome: 'payment-voucher',
+    pvRequests: 'payment-voucher/pengajuan',
+    pvLists: 'payment-voucher/pv-list',
+    pvPayments: 'payment-voucher/proses-pembayaran',
+    pvApprovals: 'payment-voucher/approval',
     imports: 'faktur-penjualan',
     receipts: 'penerimaan-penjualan',
     users: 'user-management',

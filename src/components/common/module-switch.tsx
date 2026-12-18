@@ -22,10 +22,12 @@ export function ModuleSwitch({
   value,
   onChange,
   collapsed = false,
+  available,
 }: {
   value: ModuleId;
   onChange: (value: ModuleId) => void;
   collapsed?: boolean;
+  available?: ModuleId[];
 }) {
   const active = modules.find((module) => module.id === value)!;
   return (
@@ -73,23 +75,25 @@ export function ModuleSwitch({
               if (next === 'recap' || next === 'command') onChange(next);
             }}
           >
-            {modules.map((module) => (
-              <DropdownMenuRadioItem
-                key={module.id}
-                value={module.id}
-                className="gap-3 py-3 pl-3 pr-9"
-              >
-                <Avatar>
-                  <AvatarFallback>{module.letter}</AvatarFallback>
-                </Avatar>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <strong className="whitespace-nowrap">{module.name}</strong>
-                  <small className="whitespace-normal text-muted-foreground">
-                    {module.subtitle}
-                  </small>
-                </span>
-              </DropdownMenuRadioItem>
-            ))}
+            {modules
+              .filter((module) => !available || available.includes(module.id))
+              .map((module) => (
+                <DropdownMenuRadioItem
+                  key={module.id}
+                  value={module.id}
+                  className="gap-3 py-3 pl-3 pr-9"
+                >
+                  <Avatar>
+                    <AvatarFallback>{module.letter}</AvatarFallback>
+                  </Avatar>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <strong className="whitespace-nowrap">{module.name}</strong>
+                    <small className="whitespace-normal text-muted-foreground">
+                      {module.subtitle}
+                    </small>
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>

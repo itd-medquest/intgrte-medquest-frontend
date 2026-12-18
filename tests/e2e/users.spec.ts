@@ -1,17 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { workspaceRoutingApi } from '../helpers/workspace-routing-api';
 import type { Actor } from '../../src/types';
 
-const env = Object.fromEntries(
-  readFileSync(resolve('../backend/.env'), 'utf8')
-    .split(/\r?\n/)
-    .filter((line) => line && !line.startsWith('#'))
-    .map((line) => {
-      const index = line.indexOf('=');
-      return [line.slice(0, index), line.slice(index + 1)];
-    }),
-);
 const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 for (const mobile of [false, true]) {
@@ -19,14 +9,10 @@ for (const mobile of [false, true]) {
     page,
   }) => {
     await page.setViewportSize({ width: mobile ? 390 : 1440, height: 1000 });
-    await page.goto('/');
-    await page.getByLabel('Email', { exact: true }).fill(env.SEED_ADMIN_EMAIL);
-    await page.getByLabel('Password', { exact: true }).fill(env.SEED_ADMIN_PASSWORD);
-    await page.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await expect(
-      page.getByRole('heading', { name: /^Selamat (pagi|siang|malam) - / }),
-    ).toBeVisible();
-    const actor: Actor = await (await page.request.get(`${api}/api/me`)).json();
+    const fixture = await workspaceRoutingApi(page);
+    await page.goto('/easyrecap/dashboard');
+    await expect(page.getByRole('heading', { name: /^Selamat / })).toBeVisible();
+    const actor = fixture.actor;
     const target: Actor = {
       id: 'test-delete-user',
       name: 'Pengguna Uji Hapus',

@@ -122,7 +122,7 @@ for (const mobile of [false, true]) {
     await profile.click();
     await page.getByRole('menuitem', { name: 'Akun Saya', exact: true }).click();
     await expect(
-      page.getByRole('heading', { name: 'Keamanan akun Anda.', exact: true }),
+      page.getByRole('heading', { name: 'Profil dan keamanan akun Anda.', exact: true }),
     ).toBeVisible();
     expect(await content.evaluate((element) => element.scrollTop)).toBe(0);
     await profile.click();

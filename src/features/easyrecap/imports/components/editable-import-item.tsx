@@ -328,8 +328,7 @@ export function EditableImportItem({
               />
             </label>
             <p>
-              Total invoice sumber tetap menjadi acuan. Selisih nominal akan ditandai dan
-              menghalangi submit.
+              Periksa total setelah menyimpan. Selisih dengan PDF akan ditandai sebelum submit.
             </p>
             <p>
               Diskon persen dihitung dari harga × qty; diskon nominal berlaku untuk total baris.

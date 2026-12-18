@@ -1,6 +1,6 @@
 'use client';
 
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -36,6 +36,7 @@ export function AccountMenu({
           disabled={busy}
         >
           <Avatar size="sm">
+            {actor.image && <AvatarImage src={actor.image} alt={`Foto profil ${actor.name}`} />}
             <AvatarFallback>{actor.name.slice(0, 1)}</AvatarFallback>
           </Avatar>
           <span className="max-w-28 truncate text-xs mobile:hidden">{actor.name}</span>

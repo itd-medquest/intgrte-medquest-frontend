@@ -138,7 +138,7 @@ test('intgrte login explains the platform and fits desktop, tablet and mobile', 
   page,
 }) => {
   await page.goto('/');
-  await expect(page).toHaveTitle('intgrte — Connecting What Matters.');
+  await expect(page).toHaveTitle('intgrte - Connecting What Matters.');
   const story = page.getByRole('region', { name: 'Tentang intgrte' });
   await expect(story.getByRole('img', { name: 'intgrte', exact: true })).toBeVisible();
   await expect(story.locator('image')).toHaveAttribute('href', '/branding/intgrte-white.png');

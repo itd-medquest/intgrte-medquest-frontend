@@ -58,7 +58,12 @@ export function markReviewed(
 
 export function submitBatch(
   batchId: string,
-  input: { version: number; rowIds: string[]; accountingReviewed: boolean },
+  input: {
+    version: number;
+    rowIds: string[];
+    accountingReviewed: boolean;
+    acceptedDifferences?: string[];
+  },
 ) {
   return api<Batch>(`/imports/${batchId}/submit`, {
     method: 'POST',
@@ -125,6 +130,17 @@ export function addItem(
 ) {
   return api<Batch>(`/imports/${batchId}/rows/${rowId}/items`, {
     method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function saveRedemptions(
+  batchId: string,
+  rowId: string,
+  input: { version: number; itemIds: string[]; reason: string },
+) {
+  return api<Batch>(`/imports/${batchId}/rows/${rowId}/redemptions`, {
+    method: 'PATCH',
     body: JSON.stringify(input),
   });
 }

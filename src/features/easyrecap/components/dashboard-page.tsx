@@ -47,7 +47,7 @@ export function EasyRecapDashboardFilters() {
 }
 
 export function EasyRecapDashboardPage() {
-  const { dashboard, loaded, error, openInvoice, navigate, operate } = useWorkspace();
+  const { dashboard, loaded, error, openInvoice, navigate, canAccess } = useWorkspace();
   return (
     <>
       {!loaded && !error && <Loading />}
@@ -56,7 +56,7 @@ export function EasyRecapDashboardPage() {
           data={dashboard}
           onInvoice={openInvoice}
           onNavigate={navigate}
-          canUpload={operate}
+          canUpload={canAccess('imports')}
         />
       )}
     </>

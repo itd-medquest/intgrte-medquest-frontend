@@ -13,7 +13,10 @@ export async function workspaceRoutingApi(
     email: 'routing@example.test',
     role: options.role ?? 'super_admin',
     active: true,
+    employeeCode: 'RU',
+    image: null,
   };
+  let profileVersion = 0;
   const state = { signedIn: options.signedIn ?? true };
   const reads: string[] = [];
   const writes: string[] = [];
@@ -173,6 +176,23 @@ export async function workspaceRoutingApi(
           : null,
       );
     if (path === '/me') return json(actor);
+    if (path === '/profile') {
+      if (request.method() === 'PATCH') {
+        const input = request.postDataJSON();
+        if (input.expectedVersion !== profileVersion)
+          return json({ error: 'Profil sudah diperbarui.' }, 409);
+        if (input.employeeCode !== undefined)
+          actor.employeeCode = String(input.employeeCode).trim().toUpperCase();
+        if (input.image !== undefined) actor.image = input.image;
+        profileVersion++;
+      }
+      return json({
+        name: actor.name,
+        employeeCode: actor.employeeCode ?? null,
+        image: actor.image ?? null,
+        version: profileVersion,
+      });
+    }
     if (path === '/branches')
       return json([
         {

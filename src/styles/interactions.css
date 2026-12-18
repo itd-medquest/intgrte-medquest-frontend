@@ -21,7 +21,7 @@
 
   /* Labels, separators and disabled rows occupy space and therefore count as
      edges too. Removed/hidden rows and portal bookkeeping do not. */
-  :is([data-hover-list], [data-hover-group])
+  :is([data-hover-list], [data-hover-group]):not([data-orientation='horizontal'])
     > :is([data-hover-item], [data-hover-group]):not(
       :nth-child(
         1 of :not([hidden], [data-hover-ignore], [data-radix-popper-content-wrapper], script, style)
@@ -31,13 +31,34 @@
     border-top-right-radius: 0;
   }
 
-  :is([data-hover-list], [data-hover-group])
+  :is([data-hover-list], [data-hover-group]):not([data-orientation='horizontal'])
     > :is([data-hover-item], [data-hover-group]):not(
       :nth-last-child(
         1 of :not([hidden], [data-hover-ignore], [data-radix-popper-content-wrapper], script, style)
       )
     ) {
     border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  /* Horizontal segments own the outer left/right corners of the same boundary. */
+  :is([data-hover-list], [data-hover-group])[data-orientation='horizontal']
+    > :is([data-hover-item], [data-hover-group]):not(
+      :nth-child(
+        1 of :not([hidden], [data-hover-ignore], [data-radix-popper-content-wrapper], script, style)
+      )
+    ) {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  :is([data-hover-list], [data-hover-group])[data-orientation='horizontal']
+    > :is([data-hover-item], [data-hover-group]):not(
+      :nth-last-child(
+        1 of :not([hidden], [data-hover-ignore], [data-radix-popper-content-wrapper], script, style)
+      )
+    ) {
+    border-top-right-radius: 0;
     border-bottom-right-radius: 0;
   }
 

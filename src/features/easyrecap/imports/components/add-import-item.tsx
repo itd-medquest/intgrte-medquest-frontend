@@ -226,7 +226,7 @@ export function AddImportItem({
           <strong>{display(result ? result.net + result.tax : undefined)}</strong>
         </p>
         <p>
-          Total invoice sumber tetap menjadi acuan. Selisih akan ditandai dan menghalangi submit.
+          Periksa total setelah menyimpan. Selisih dengan PDF akan ditandai sebelum submit.
         </p>
         {!result && draft.unitPrice && (
           <p className="package-error text-destructive">

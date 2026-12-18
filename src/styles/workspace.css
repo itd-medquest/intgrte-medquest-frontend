@@ -10,30 +10,50 @@
   .app-shell main {
     @apply m-0 w-full max-w-none min-h-0 flex-1 overflow-y-auto overscroll-contain pt-5 pb-0 [scrollbar-gutter:stable];
   }
-  .app-shell :is(.workspace-content, .sidebar) {
+  :is(.app-shell .workspace-content, .app-shell .sidebar, .intgrte-scrollbar) {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--muted) 80%, transparent) transparent;
   }
   @supports selector(::-webkit-scrollbar) {
-    .app-shell :is(.workspace-content, .sidebar) {
+    :is(.app-shell .workspace-content, .app-shell .sidebar, .intgrte-scrollbar) {
       scrollbar-width: auto;
       scrollbar-color: auto;
     }
-    .app-shell :is(.workspace-content, .sidebar)::-webkit-scrollbar {
+    :is(.app-shell .workspace-content, .app-shell .sidebar, .intgrte-scrollbar)::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
-    .app-shell :is(.workspace-content, .sidebar)::-webkit-scrollbar-track,
-    .app-shell :is(.workspace-content, .sidebar)::-webkit-scrollbar-corner {
+    :is(
+      .app-shell .workspace-content,
+      .app-shell .sidebar,
+      .intgrte-scrollbar
+    )::-webkit-scrollbar-track,
+    :is(
+      .app-shell .workspace-content,
+      .app-shell .sidebar,
+      .intgrte-scrollbar
+    )::-webkit-scrollbar-corner {
       background: transparent;
     }
-    .app-shell :is(.workspace-content, .sidebar)::-webkit-scrollbar-thumb {
+    :is(
+      .app-shell .workspace-content,
+      .app-shell .sidebar,
+      .intgrte-scrollbar
+    )::-webkit-scrollbar-thumb {
       @apply rounded-full bg-muted-foreground/80;
     }
-    .app-shell :is(.workspace-content, .sidebar)::-webkit-scrollbar-thumb:hover {
+    :is(
+        .app-shell .workspace-content,
+        .app-shell .sidebar,
+        .intgrte-scrollbar
+      )::-webkit-scrollbar-thumb:hover {
       @apply bg-muted-foreground;
     }
-    .app-shell :is(.workspace-content, .sidebar)::-webkit-scrollbar-button {
+    :is(
+      .app-shell .workspace-content,
+      .app-shell .sidebar,
+      .intgrte-scrollbar
+    )::-webkit-scrollbar-button {
       display: none;
       width: 0;
       height: 0;
