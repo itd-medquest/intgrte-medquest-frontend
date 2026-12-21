@@ -18,6 +18,7 @@ import { LOGIN_PATH, loginPath } from '@/features/auth/utils/login-navigation';
 import { useDashboard } from '@/features/easyrecap/dashboard/hooks/use-dashboard';
 import { useJakartaClock } from '@/features/easyrecap/dashboard/hooks/use-jakarta-clock';
 import { greetingAt } from '@/features/easyrecap/dashboard/utils/greeting';
+import { NotificationProvider } from '@/features/notifications/components/notification-provider';
 import { NotificationMenu } from '@/features/notifications/components/notification-menu';
 import { InvoiceDetail } from '@/features/easyrecap/invoices/components/invoice-detail';
 import {
@@ -374,6 +375,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             .catch((e) => setError(e.message)),
       }}
     >
+      <NotificationProvider
+        key={actor.id + String(canAccessView(actor, 'pvApprovals', 'recap'))}
+        actorId={actor.id}
+        approvals={canAccessView(actor,'pvApprovals','recap')}
+      >
       <div
         data-sidebar-collapsed={collapsed}
         className="app-shell flex overflow-hidden [--sidebar-width:280px] data-[sidebar-collapsed=true]:[--sidebar-width:80px] mobile:[--sidebar-width:0px] mobile:data-[sidebar-collapsed=true]:[--sidebar-width:0px]"
@@ -448,8 +454,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }).format(now ?? new Date())}
               </span>
               <ThemeToggle />
-              {canAccessView(actor, 'imports', 'recap') && (
+              {(canAccessView(actor, 'imports', 'recap') ||
+                canAccessView(actor, 'pvApprovals', 'recap')) && (
                 <NotificationMenu
+                  invoices={canAccessView(actor, 'imports', 'recap')}
                   actorId={actor.id}
                   onAll={() => navigate('notifications')}
                   onInvoice={openInvoice}
@@ -577,6 +585,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           />
         )}
       </div>
+      </NotificationProvider>
     </WorkspaceContext.Provider>
   );
 }

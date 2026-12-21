@@ -11,8 +11,16 @@ export function approvalPICNames(approval: Approval) {
     ? approval.eligibleApprovers.map((person) => person.name).join(' / ')
     : approval.name;
 }
-const roles = ['requester', 'checker', 'head', 'director'] as const;
+function voucherRoles(voucher: Voucher) {
+  if (voucher.approvalFlow === 'checked-last')
+    return ['requester', 'head', 'director', 'checker'] as const;
+  return voucher.approvalFlow === 'checked-first' ||
+    voucher.approvals.some((step) => step.role === 'checker')
+    ? (['requester', 'checker', 'head', 'director'] as const)
+    : (['requester', 'head', 'director'] as const);
+}
 export function canApproveVoucher(voucher: Voucher, person: Person) {
+  const roles = voucherRoles(voucher);
   const role = voucher.status;
   const index = roles.findIndex((item) => item === role);
   return (
@@ -116,7 +124,7 @@ export const eligibleVouchers = (state: PVState, companyId: string, excludingLis
         state.lists.some(
           (list) => list.id === excludingList && list.voucherIds.includes(voucher.id),
         )) &&
-      roles.every((role) =>
+      voucherRoles(voucher).every((role) =>
         voucher.approvals.some((item) => item.role === role && item.status === 'approved'),
       ) &&
       !state.lists.some(

@@ -465,7 +465,12 @@ export function VoucherDocument({
                           person.role === 'requester' &&
                           voucher.requesterId === person.id),
                   );
-                  const editable = !edit && !onJobTitleChange && !!person && !!titleRole;
+                  const signedTitle =
+                    voucher.approvalFlow === 'checked-last' &&
+                    voucher.status === 'checker' &&
+                    item.approval?.status === 'approved';
+                  const editable =
+                    !edit && !onJobTitleChange && !!person && !!titleRole && !signedTitle;
                   return (
                     <td key={item.label}>
                       <ApprovalJobTitle

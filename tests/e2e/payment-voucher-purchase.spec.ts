@@ -614,3 +614,30 @@ test('OCR upload rejects different invoice numbers and accepts repeated numbers 
   await expect(page.getByText(/Nomor invoice berbeda tidak dapat digabung/)).toBeVisible();
   expect(f.errors).toEqual([]);
 });
+
+test('final checker can return an unmapped purchase to the requester without editing', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  const voucher = pv();
+  voucher.approvalFlow = 'checked-last';
+  const [requester, checker, head, director] = voucher.approvals;
+  voucher.approvals = [
+    requester,
+    { ...head, status: 'approved' },
+    { ...director, status: 'approved' },
+    checker,
+  ];
+  f.state.vouchers = [voucher];
+  await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
+  await expect(page.locator('#pv-checker-reviewed')).toBeDisabled();
+  await page.getByRole('button', { name: 'Kembalikan', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Alasan pengembalian').fill('Nominal tidak sesuai invoice.');
+  await dialog.getByRole('button', { name: 'Kembalikan ke Admin' }).click();
+  await expect(dialog).toBeHidden();
+  expect(f.commands.map((command) => command.path)).toEqual(['/vouchers/pv-purchase/decision']);
+  expect(f.commands[0].body).toMatchObject({ role: 'checker', returned: true, reviewed: false });
+  expect(voucher.status).toBe('returned');
+  expect(voucher.purchaseSync).toBeUndefined();
+});
