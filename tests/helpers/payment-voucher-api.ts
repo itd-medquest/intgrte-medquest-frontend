@@ -81,6 +81,7 @@ export async function paymentVoucherAPI(page: Page) {
   await page.route('**/api/payment-vouchers/**', async (route) => {
     const request = route.request(),
       path = new URL(request.url()).pathname.replace('/api/payment-vouchers', '');
+    if (path === '/notifications') return route.fulfill({ json: { items: [], publicKey: null } });
     if (path === '/state') return route.fulfill({ json: state });
     if (path === '/purchase-masters') {
       const kind = (['vendor', 'item', 'glaccount', 'payment-term'] as const).find(
@@ -217,24 +218,22 @@ export async function paymentVoucherAPI(page: Page) {
         sourceKind: 'manual',
         requesterId: 'routing-user',
         requester: 'Routing User',
-        status: body.submit ? 'checker' : 'draft',
+        status: body.submit ? 'head' : 'draft',
         version: 1,
-        approvalFlow: 'checked-first',
+        approvalFlow: 'checked-last',
         history: [],
         createdAt: new Date().toISOString(),
-        approvals: businessRoles
-          .filter((role) => ['requester', 'checker', 'head', 'director'].includes(role))
-          .map((role) => ({
-            ...approval(role, role === 'requester' && body.submit ? 'approved' : 'pending'),
-            ...(role === 'requester'
-              ? {
-                  jobTitle:
-                    body.approvalJobTitles?.requester ||
-                    body.jobTitle ||
-                    defaultApprovalTitles.requester,
-                }
-              : {}),
-          })),
+        approvals: (['requester', 'head', 'director', 'checker'] as const).map((role) => ({
+          ...approval(role, role === 'requester' && body.submit ? 'approved' : 'pending'),
+          ...(role === 'requester'
+            ? {
+                jobTitle:
+                  body.approvalJobTitles?.requester ||
+                  body.jobTitle ||
+                  defaultApprovalTitles.requester,
+              }
+            : {}),
+        })),
       };
       state.vouchers = [voucher];
       return route.fulfill({
@@ -266,6 +265,13 @@ export async function paymentVoucherAPI(page: Page) {
       const doc = path.startsWith('/vouchers/')
         ? state.vouchers.find((doc) => doc.id === documentId)!
         : state.lists.find((doc) => doc.id === documentId)!;
+      if (body.returned) {
+        doc.status = 'returned';
+        doc.approvals = doc.approvals.map((step) =>
+          step.role === body.role ? { ...step, status: 'returned', reason: body.reason } : step,
+        );
+        return route.fulfill({ json: { id: doc.id } });
+      }
       const titles = 'requesterId' in doc ? voucherJobTitles(doc) : null;
       if ('requesterId' in doc) doc.approvalJobTitles = titles ?? undefined;
       doc.approvals = doc.approvals.map((item) =>
@@ -280,7 +286,18 @@ export async function paymentVoucherAPI(page: Page) {
           : item,
       );
       if ('requesterId' in doc)
-        doc.status = body.role === 'checker' ? 'head' : body.role === 'head' ? 'director' : 'ready';
+        doc.status =
+          doc.approvalFlow === 'checked-last'
+            ? body.role === 'head'
+              ? 'director'
+              : body.role === 'director'
+                ? 'checker'
+                : 'ready'
+            : body.role === 'checker'
+              ? 'head'
+              : body.role === 'head'
+                ? 'director'
+                : 'ready';
       else
         doc.status = doc.approvals.every((item) => item.status === 'approved')
           ? 'processing'

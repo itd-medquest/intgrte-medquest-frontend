@@ -334,7 +334,7 @@ for (const mobile of [false, true]) {
 test('notification empty and failure states can recover without navigating away', async ({
   page,
 }) => {
-  await mockWorkspace(page, 'viewer');
+  await mockWorkspace(page, 'finance');
   let fail = true;
   await page.route('**/api/invoices?*', async (route) => {
     await route.fulfill(
@@ -353,6 +353,15 @@ test('notification empty and failure states can recover without navigating away'
   await menu.getByRole('menuitem', { name: 'Lihat detail notifikasi' }).click();
   await expect(page.getByRole('heading', { name: 'Notifikasi Anda.' })).toBeVisible();
   await expect(page.getByText('Belum ada notifikasi', { exact: true })).toBeVisible();
+});
+
+test('dashboard-only viewers cannot read invoice or approval alerts', async ({ page }) => {
+  const requests = await mockWorkspace(page, 'viewer');
+  await page.goto('/easyrecap/dashboard');
+  await expect(page.getByRole('heading', { name: /^Selamat / })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Notifikasi/ })).toHaveCount(0);
+  expect(requests).not.toContain('/payment-vouchers/notifications');
+  expect(requests).not.toContain('/invoices');
   await expect(
     page.getByRole('link', { name: 'Faktur Penjualan (Invoices)', exact: true }),
   ).toHaveCount(0);
@@ -382,4 +391,56 @@ test('notification pages load the next records from the API', async ({ page }) =
   await expect(
     page.getByRole('button', { name: 'Halaman notifikasi: sebelumnya', exact: true }),
   ).toBeEnabled();
+});
+
+test('invoice attention dot clears after viewing and returns for a new update', async ({
+  page,
+}) => {
+  await mockWorkspace(page, 'finance');
+  await page.goto('/easyrecap/dashboard');
+  const dot = page.getByRole('button', { name: 'Notifikasi, ada invoice perlu perhatian' });
+  await dot.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Notifikasi', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Notifikasi', exact: true })).toBeVisible();
+  await page.route('**/api/invoices?*', (route) =>
+    route.fulfill({
+      json: {
+        rows: [{ ...invoice, updatedAt: '2026-12-21T02:00:00Z' }],
+        page: 1,
+        pageSize: 5,
+        total: 1,
+      },
+    }),
+  );
+  await page.reload();
+  await expect(dot).toBeVisible();
+});
+
+test('mobile notifications filter the whole list and disable navigation on one page', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockWorkspace(page, 'finance');
+  await page.goto('/easyrecap/notifications');
+  const nav = page.getByRole('navigation', { name: 'Halaman notifikasi' });
+  await expect(nav.getByRole('button', { name: /sebelumnya/ })).toBeDisabled();
+  await expect(nav.getByRole('button', { name: /berikutnya/ })).toBeDisabled();
+  await selectOption(nav.getByRole('combobox'), '25');
+  await page.getByRole('searchbox').fill('UI-001');
+  const request = page.waitForRequest((req) => {
+    const url = new URL(req.url());
+    return (
+      url.pathname === '/api/invoices' &&
+      url.searchParams.get('search') === 'UI-001' &&
+      url.searchParams.get('pageSize') === '25' &&
+      url.searchParams.get('status') === 'FAILED' &&
+      url.searchParams.get('page') === '1'
+    );
+  });
+  await selectOption(page.getByRole('combobox', { name: 'Status invoice' }), 'FAILED');
+  await request;
+  await expect(page.getByRole('button', { name: 'Lihat detail invoice INV-UI-001' })).toBeVisible();
+  expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
 });

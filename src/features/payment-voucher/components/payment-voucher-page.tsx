@@ -429,7 +429,7 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
           {
             label: 'Menunggu persetujuan',
             value: baseVouchers.filter((item) => waiting.includes(item.status)).length,
-            hint: 'Checked by, Head Departemen, dan Direktur',
+            hint: 'Head Departemen, Direktur, dan Checked by',
             icon: Clock3,
             status: 'waiting',
           },
@@ -543,7 +543,7 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
           { value: 'returned', label: 'Saya kembalikan' },
         ]
       : (view === 'pvRequests'
-          ? ['draft', 'waiting', 'checker', 'head', 'director', 'eligible', 'ready', 'returned']
+          ? ['draft', 'waiting', 'head', 'director', 'checker', 'eligible', 'ready', 'returned']
           : view === 'pvPayments'
             ? ['processing', 'done']
             : ['approval', 'returned', 'processing', 'done']
@@ -1256,7 +1256,7 @@ function VoucherDetail({
             <Alert variant="info">
               <AlertDescription>
                 Pengajuan ini menggunakan alur sebelumnya. Pengajuan baru dan pengajuan ulang
-                dimulai dari pemeriksaan Checked by.
+                dimulai dari Head Departemen, lalu Direktur dan Checked by.
               </AlertDescription>
             </Alert>
           )}
@@ -1329,8 +1329,8 @@ function VoucherDetail({
                     </FieldLabel>
                     {!canConfirm && (
                       <FieldDescription>
-                        Simpan pemeriksaan Faktur Pembelian terlebih dahulu sebelum memberikan
-                        persetujuan.
+                        Lengkapi dan simpan data Faktur Pembelian untuk pengiriman ke Accurate. Jika
+                        ada ketidaksesuaian, Anda dapat mengembalikan PV tanpa mengeditnya.
                       </FieldDescription>
                     )}
                   </div>

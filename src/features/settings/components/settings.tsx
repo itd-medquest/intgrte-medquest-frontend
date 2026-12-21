@@ -1,4 +1,6 @@
 'use client';
+import { NotificationSettings } from '@/features/notifications/components/notification-settings';
+import { useNotificationState } from '@/features/notifications/components/notification-provider';
 import { Loading } from '@/components/ui';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -16,6 +18,7 @@ import { CompanyManagement } from './company-management';
 import { ReceiptAccountSettings } from '@/features/easyrecap/receipts/components/receipt-account-settings';
 import { type Branch } from '@/types';
 import {
+  BellRing,
   ArrowRight,
   Building2,
   Clock3,
@@ -35,6 +38,7 @@ export function SettingsView({
   run: (task: () => Promise<unknown>, message: string) => Promise<void>;
   reload: () => Promise<void>;
 }) {
+  const { approvals } = useNotificationState();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [tab, setTab] = useState('connections');
   const [selectedCompany, setSelectedCompany] = useState('');
@@ -77,6 +81,7 @@ export function SettingsView({
           { id: 'companies', label: 'Perusahaan', icon: Building2 },
           { id: 'branches', label: 'Tujuan perusahaan', icon: Building2 },
           { id: 'receipts', label: 'Akun penerimaan', icon: Building2 },
+          ...(approvals ? [{ id: 'notifications', label: 'Notifikasi', icon: BellRing }] : []),
           { id: 'security', label: 'Keamanan akun', icon: KeyRound },
         ].map(({ id, label, icon: Icon }) => (
           <TabsTrigger
@@ -89,7 +94,12 @@ export function SettingsView({
           </TabsTrigger>
         ))}
       </TabsList>
-      {tab !== 'companies' && tab !== 'security' && (
+      {approvals && (
+        <TabsContent value="notifications">
+          <NotificationSettings />
+        </TabsContent>
+      )}
+      {tab !== 'companies' && tab !== 'security' && tab !== 'notifications' && (
         <Field className="max-w-md">
           <FieldLabel htmlFor="settings-company">Perusahaan yang diatur</FieldLabel>
           <SelectField

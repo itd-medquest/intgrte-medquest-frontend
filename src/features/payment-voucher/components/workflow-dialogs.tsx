@@ -123,6 +123,17 @@ export function DecisionDialog({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+        {!returning &&
+          role === 'checker' &&
+          document &&
+          'requesterId' in document &&
+          document.approvalFlow === 'checked-last' &&
+          document.purchaseReview && (
+            <p className="m-0 text-sm font-medium">
+              Setelah Anda menyetujui PV, Faktur Pembelian otomatis masuk antrean pengiriman ke
+              Accurate.
+            </p>
+          )}
         {returning ? (
           <Field>
             <FieldLabel htmlFor="pv-return-reason">Alasan pengembalian</FieldLabel>

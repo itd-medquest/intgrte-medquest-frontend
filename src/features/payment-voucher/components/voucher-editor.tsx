@@ -377,9 +377,9 @@ export function VoucherEditor({
     approvalJobTitles,
     approvals: [
       pendingApproval('requester'),
-      pendingApproval('checker'),
       pendingApproval('head'),
       pendingApproval('director'),
+      pendingApproval('checker'),
     ],
     history: previous?.history ?? [],
     createdAt: previous?.createdAt ?? new Date().toISOString(),

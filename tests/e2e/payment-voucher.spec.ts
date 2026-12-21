@@ -96,7 +96,7 @@ test('operational start clears only obsolete PV storage; multi-invoice draft per
   expect(f.errors).toEqual([]);
 });
 
-test('request, checked by, head, director, single-PT list, parallel approvals and Services completion use server commands', async ({
+test('request, head, director, checked by, single-PT list, parallel approvals and Services completion use server commands', async ({
   page,
 }) => {
   const f = await paymentVoucherAPI(page);
@@ -105,14 +105,21 @@ test('request, checked by, head, director, single-PT list, parallel approvals an
   await dialog.getByLabel('Saya telah memeriksa invoice dan rincian pengajuan.').check();
   await dialog.getByRole('button', { name: 'Tanda tangani & ajukan', exact: true }).click();
   await expect(dialog).toBeHidden();
-  for (const name of ['Checked by', 'Head Departemen', 'Direktur']) {
+  for (const name of ['Head Departemen', 'Direktur', 'Checked by']) {
     await page.goto(`${root}/approval?id=pv-real`);
+    await expect(
+      page
+        .getByText('Menunggu ' + (name === 'Head Departemen' ? 'Head Dept.' : name), {
+          exact: true,
+        })
+        .first(),
+    ).toBeVisible();
     await approve(page);
   }
   expect(f.commands.filter((c) => c.path.endsWith('/decision')).map((c) => c.body.role)).toEqual([
-    'checker',
     'head',
     'director',
+    'checker',
   ]);
   await page.goto(`${root}/pv-list`);
   await page.getByRole('tab', { name: 'PV siap disusun', exact: true }).click();
@@ -354,6 +361,11 @@ test('a secondary PIC sees a shared approval task and can approve once', async (
   await dialog.getByLabel('Saya telah memeriksa invoice dan rincian pengajuan.').check();
   await dialog.getByRole('button', { name: 'Tanda tangani & ajukan', exact: true }).click();
   await expect(dialog).toBeHidden();
+  for (const role of ['head', 'director']) {
+    await page.goto(root + '/approval?id=pv-real');
+    await approve(page);
+    expect(f.commands.at(-1)?.body.role).toBe(role);
+  }
   const checker = f.state.vouchers[0].approvals.find((item) => item.role === 'checker')!;
   checker.personId = 'other-checker';
   checker.name = 'Checker Lain';
@@ -368,5 +380,5 @@ test('a secondary PIC sees a shared approval task and can approve once', async (
   await expect(page.getByText('Checker Lain / Routing User', { exact: true })).toBeVisible();
   await approve(page);
   expect(f.commands.at(-1)?.body.role).toBe('checker');
-  expect(f.state.vouchers[0].status).toBe('head');
+  expect(f.state.vouchers[0].status).toBe('ready');
 });
