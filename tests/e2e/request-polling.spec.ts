@@ -128,6 +128,7 @@ async function fixture(
         user: actor,
       };
     if (path === '/me') body = actor;
+    if (path === '/payment-vouchers/notifications') body = { items: [], publicKey: null };
     if (path === '/branches')
       body = [
         {
@@ -222,6 +223,32 @@ async function fixture(
   }
   return { state, counts, count, open, errors };
 }
+
+test('workspace stays idle and refreshes only for relevant events', async ({ page }) => {
+  const f = await fixture(page);
+  await f.open('dashboard');
+  const inbox = '/payment-vouchers/notifications';
+  const counts = () => [f.counts.get('/me'), f.counts.get(inbox)];
+  const initialActorReads = f.counts.get('/me') ?? 0;
+  expect(initialActorReads).toBeGreaterThan(0);
+  await expect.poll(counts).toEqual([initialActorReads, 1]);
+  await page.evaluate(() =>
+    window.dispatchEvent(new StorageEvent('storage', { key: 'unrelated' })),
+  );
+  await page.clock.fastForward(300_000);
+  await page.waitForTimeout(150);
+  expect(counts()).toEqual([initialActorReads, 1]);
+  await page.evaluate(() => window.dispatchEvent(new Event('intgrte:profile-changed')));
+  await expect.poll(counts).toEqual([initialActorReads + 1, 1]);
+  await page.evaluate(() =>
+    navigator.serviceWorker.dispatchEvent(
+      new MessageEvent('message', { data: { type: 'approval-push' } }),
+    ),
+  );
+  await expect.poll(counts).toEqual([initialActorReads + 1, 2]);
+  await page.getByRole('button', { name: /^Notifikasi/ }).click();
+  await expect.poll(counts).toEqual([initialActorReads + 1, 3]);
+});
 
 for (const screen of ['dashboard', 'imports', 'receipts'] as const) {
   test(`${screen}: idle pages make no periodic requests and user actions fetch fresh data`, async ({

@@ -182,7 +182,7 @@ export async function paymentVoucherAPI(page: Page) {
       document.approvalJobTitles = { ...voucherJobTitles(document), [body.role]: body.jobTitle };
       return route.fulfill({ json: { id: document.id } });
     }
-    if (path === '/vouchers' || (path.startsWith('/vouchers/') && request.method() === 'PATCH')) {
+    if (path === '/vouchers' || (/^\/vouchers\/[^/]+$/.test(path) && request.method() === 'POST')) {
       const voucher: Voucher = {
         ...body,
         id: 'pv-real',
@@ -237,7 +237,7 @@ export async function paymentVoucherAPI(page: Page) {
       };
       state.vouchers = [voucher];
       return route.fulfill({
-        status: request.method() === 'POST' ? 201 : 200,
+        status: path === '/vouchers' ? 201 : 200,
         json: { id: voucher.id },
       });
     }

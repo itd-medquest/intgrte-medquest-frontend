@@ -177,7 +177,7 @@ export async function workspaceRoutingApi(
       );
     if (path === '/me') return json(actor);
     if (path === '/profile') {
-      if (request.method() === 'PATCH') {
+      if (request.method() === 'POST') {
         const input = request.postDataJSON();
         if (input.expectedVersion !== profileVersion)
           return json({ error: 'Profil sudah diperbarui.' }, 409);

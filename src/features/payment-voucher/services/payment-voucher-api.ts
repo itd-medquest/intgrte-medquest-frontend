@@ -1,3 +1,4 @@
+import { pvApprovalsChanged } from '../lib/assignments';
 import { api, apiBlob } from '@/services/api-client';
 import type {
   PurchaseHeader,
@@ -35,11 +36,15 @@ export type SavePV = {
   finance?: FinanceFields;
   descriptionRows?: DescriptionRows;
 };
+function notifyApprovers(result: { id: string }) {
+  window.dispatchEvent(new Event(pvApprovalsChanged));
+  return result;
+}
 export const savePV = (input: SavePV, id?: string) =>
   api<{ id: string }>(`/payment-vouchers/vouchers${id ? `/${encodeURIComponent(id)}` : ''}`, {
-    method: id ? 'PATCH' : 'POST',
+    method: 'POST',
     body: JSON.stringify(input),
-  });
+  }).then((result) => (input.submit ? notifyApprovers(result) : result));
 export const decidePV = (
   kind: 'voucher' | 'list',
   id: string,
@@ -58,7 +63,7 @@ export const decidePV = (
   api<{ id: string }>(
     `/payment-vouchers/${kind === 'voucher' ? 'vouchers' : 'lists'}/${encodeURIComponent(id)}/decision`,
     { method: 'POST', body: JSON.stringify(input) },
-  );
+  ).then(notifyApprovers);
 export const savePVList = (input: {
   commandId: string;
   companyId: string;
@@ -70,7 +75,10 @@ export const savePVList = (input: {
   expectedVersion?: number;
   financeFields?: Record<string, FinanceFields>;
 }) =>
-  api<{ id: string }>('/payment-vouchers/lists', { method: 'POST', body: JSON.stringify(input) });
+  api<{ id: string }>('/payment-vouchers/lists', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }).then(notifyApprovers);
 export const completePV = (
   id: string,
   input: { commandId: string; version: number; confirmed: true; proofId?: string; notes: string },
@@ -113,7 +121,7 @@ export const savePurchaseReview = (
   input: { commandId: string; version: number; expectedRevision: number; review: PurchaseReview },
 ) =>
   api<{ id: string }>(`/payment-vouchers/vouchers/${encodeURIComponent(id)}/purchase`, {
-    method: 'PATCH',
+    method: 'POST',
     body: JSON.stringify(input),
   });
 export const retryPurchase = (id: string, input: { commandId: string; version: number }) =>
@@ -162,7 +170,7 @@ export const savePVAssignment = (
   input: Pick<Assignment, 'menus' | 'scopes'> & { version: number },
 ) =>
   api<{ ok: boolean }>(`/payment-vouchers/assignments/${encodeURIComponent(id)}`, {
-    method: 'PUT',
+    method: 'POST',
     body: JSON.stringify(input),
   });
 
@@ -173,5 +181,5 @@ export const updateApprovalTitle = (
 ) =>
   api<{ id: string }>(
     `/payment-vouchers/${kind === 'voucher' ? 'vouchers' : 'lists'}/${encodeURIComponent(id)}/approval-title`,
-    { method: 'PATCH', body: JSON.stringify(input) },
+    { method: 'POST', body: JSON.stringify(input) },
   );

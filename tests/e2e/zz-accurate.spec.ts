@@ -44,7 +44,7 @@ test('actual invoice UI maps customer and items, preserves preview and shows ver
     await expect(credential).toHaveValue('••••••••••••••••');
   }
   const savedAgain = page.waitForRequest(
-    (request) => request.url().endsWith('/api/settings/accurate') && request.method() === 'PATCH',
+    (request) => request.url().endsWith('/api/settings/accurate') && request.method() === 'POST',
   );
   await page.getByRole('button', { name: 'Simpan koneksi', exact: true }).click();
   expect((await savedAgain).postDataJSON()).toEqual({ enabled: true, accurate: { mode: 'live' } });

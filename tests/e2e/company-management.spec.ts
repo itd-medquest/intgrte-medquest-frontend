@@ -80,7 +80,7 @@ async function fixture(page: Page) {
           },
         ],
       };
-    if (path === '/settings/accurate' && method === 'PATCH') {
+    if (path === '/settings/accurate' && method === 'POST') {
       saved.push({
         branchId: url.searchParams.get('branchId'),
         body: route.request().postDataJSON(),
@@ -125,7 +125,7 @@ async function fixture(page: Page) {
           enabled: row.enabled,
         },
       }));
-    if (path.startsWith('/companies/') && method === 'PATCH') {
+    if (path.startsWith('/companies/') && !path.endsWith('/delete') && method === 'POST') {
       const id = path.split('/').at(-1)!;
       const target = companies.find((row) => row.id === id);
       const input = route.request().postDataJSON();
@@ -141,13 +141,13 @@ async function fixture(page: Page) {
       renamed.push({ id, name: target!.name });
       return route.fulfill({ json: { id, name: target!.name } });
     }
-    if (path.startsWith('/companies/') && method === 'DELETE') {
+    if (path.startsWith('/companies/') && path.endsWith('/delete') && method === 'POST') {
       if (state.rejectDelete)
         return route.fulfill({
           status: 409,
           json: { error: 'Perusahaan berubah. Periksa kembali sebelum menghapus.' },
         });
-      const id = path.split('/').at(-1)!;
+      const id = path.split('/').at(-2)!;
       const target = companies.find((row) => row.id === id);
       expect(route.request().postDataJSON()).toEqual({ confirmationName: target?.name });
       deleted.push(id);

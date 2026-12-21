@@ -51,8 +51,8 @@ test('Web Push is opt-in, registers the worker and can be disabled', async ({ pa
   await page.route('**/api/payment-vouchers/notifications', (route) =>
     route.fulfill({ json: { items: [], publicKey: 'BA' } }),
   );
-  await page.route('**/api/payment-vouchers/notifications/push', (route) => {
-    writes.push(route.request().method());
+  await page.route('**/api/payment-vouchers/notifications/push**', (route) => {
+    writes.push(route.request().method() + (route.request().url().endsWith('/delete') ? ' delete' : ''));
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto('/easyrecap/payment-voucher/approval');
@@ -61,7 +61,7 @@ test('Web Push is opt-in, registers the worker and can be disabled', async ({ pa
   expect(writes).toEqual([]);
   await page.getByRole('menuitem', { name: /^Aktifkan notifikasi perangkat/ }).click();
   await expect(page.getByText(/Notifikasi perangkat aktif,/)).toBeVisible();
-  expect(writes).toEqual(['PUT']);
+  expect(writes).toEqual(['POST']);
   await bell.click();
   await expect(page.getByRole('menuitem', { name: /Nonaktifkan notifikasi/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -69,7 +69,7 @@ test('Web Push is opt-in, registers the worker and can be disabled', async ({ pa
   await page.getByRole('tab', { name: 'Notifikasi' }).click();
   await expect(page.getByText('Perusahaan yang diatur')).toHaveCount(0);
   await page.getByRole('button', { name: 'Nonaktifkan notifikasi perangkat' }).click();
-  await expect.poll(() => writes).toEqual(['PUT', 'DELETE']);
+  await expect.poll(() => writes).toEqual(['POST', 'POST delete']);
 });
 
 test('a closed Intgrte tab can receive a simulated browser push', async ({ page, context }) => {

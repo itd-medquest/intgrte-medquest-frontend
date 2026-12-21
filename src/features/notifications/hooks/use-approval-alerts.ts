@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { pvAccessChanged, pvApprovalsChanged } from '@/features/payment-voucher/lib/assignments';
 import { workspacePath } from '@/lib/workspace-navigation';
 import {
   getApprovals,
@@ -146,7 +147,16 @@ export function useApprovalAlerts(actorId: string | undefined) {
     }
     refresh.current = () => void read();
     void read();
-    const timer = setInterval(() => void read(), 15000);
+    window.addEventListener(pvApprovalsChanged, read, { signal });
+    window.addEventListener(pvAccessChanged, read, { signal });
+    window.addEventListener('online', read, { signal });
+    window.addEventListener(
+      'storage',
+      (event) => {
+        if (event.key === preference) void read();
+      },
+      { signal },
+    );
     document.addEventListener('visibilitychange', read, { signal });
     window.addEventListener('focus', read, { signal });
     navigator.serviceWorker?.addEventListener(
@@ -165,7 +175,6 @@ export function useApprovalAlerts(actorId: string | undefined) {
     );
     return () => {
       controller.abort();
-      clearInterval(timer);
       toast.dismiss(toastId);
       void audio.current?.close();
       audio.current = null;

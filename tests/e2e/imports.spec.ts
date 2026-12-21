@@ -255,7 +255,7 @@ test('Accounting completes missing package services with exact original totals',
     .getByRole('button', { name: 'Hapus item Custom Package Contoh', exact: true })
     .click();
   const removed = page.waitForResponse(
-    (response) => response.request().method() === 'DELETE' && response.url().includes('/items/'),
+    (response) => response.request().method() === 'POST' && response.url().includes('/items/') && response.url().endsWith('/delete'),
   );
   await page
     .getByRole('alertdialog', { name: 'Hapus item?' })
@@ -551,8 +551,8 @@ test('upload shows transfer and processing progress, then colored cards with pre
         headers: cors,
       }),
     );
-    await page.route(`${api}/api/imports/${batchId}/files/*`, async (route) => {
-      const fileId = route.request().url().split('/').at(-1)!;
+    await page.route(`${api}/api/imports/${batchId}/files/**`, async (route) => {
+      const fileId = route.request().url().replace(/\/delete$/, '').split('/').at(-1)!;
       if (route.request().method() === 'GET') {
         await route.fulfill({
           body: receiptPdf(randomUUID(), 'PREVIEW-DEMO'),
@@ -561,7 +561,7 @@ test('upload shows transfer and processing progress, then colored cards with pre
         });
         return;
       }
-      if (route.request().method() !== 'DELETE') {
+      if (route.request().method() !== 'POST') {
         await route.continue();
         return;
       }
@@ -775,7 +775,7 @@ test('item correction UI cancels safely, confirms reviewed edits, and resets ins
   );
   await page.getByRole('button', { name: 'Upload & buat preview', exact: true }).click();
   let batch = await (await uploaded).json();
-  const marked = await page.request.patch(
+  const marked = await page.request.post(
     `${api}/api/imports/${batch.id}/rows/${batch.rows[0].id}/reviewed`,
     { headers: { Origin: webOrigin }, data: { version: batch.version } },
   );
@@ -793,7 +793,7 @@ test('item correction UI cancels safely, confirms reviewed edits, and resets ins
       await route.fulfill({
         status: 404,
         contentType: 'text/html',
-        body: '<pre>Cannot PATCH /api/imports/example/rows/example/items/example</pre>',
+        body: '<pre>Cannot POST /api/imports/example/rows/example/items/example</pre>',
       });
       return;
     }
@@ -1448,9 +1448,9 @@ test('delete icon confirms with Ya or Batal, retains failed attempts and clamps 
     route.fulfill({ contentType: 'application/pdf', body: receiptPdf(randomUUID(), 'DELETE-UI') }),
   );
   let calls = 0;
-  await page.route('**/api/imports/delete-ui/rows/row/items/manual-item', async (route) => {
+  await page.route('**/api/imports/delete-ui/rows/row/items/manual-item/delete', async (route) => {
     calls++;
-    expect(route.request().method()).toBe('DELETE');
+    expect(route.request().method()).toBe('POST');
     expect(route.request().postDataJSON()).toEqual({ version: 1 });
     await new Promise((resolve) => setTimeout(resolve, 250));
     if (calls === 1) {
