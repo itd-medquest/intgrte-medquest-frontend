@@ -22,7 +22,7 @@ export function configureConnection(
   branchId?: string,
 ) {
   return api(`/settings/${cId}${branchId ? `?${new URLSearchParams({ branchId })}` : ''}`, {
-    method: 'PATCH',
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }
@@ -51,13 +51,13 @@ export const createCompany = (name: string) =>
     body: JSON.stringify({ name }),
   });
 export const deleteCompany = (id: string, confirmationName: string) =>
-  api(`/companies/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
+  api(`/companies/${encodeURIComponent(id)}/delete`, {
+    method: 'POST',
     body: JSON.stringify({ confirmationName }),
   });
 export const renameCompany = (id: string, name: string, expectedName: string) =>
   api<{ id: string; name: string }>(`/companies/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
+    method: 'POST',
     body: JSON.stringify({ name, expectedName }),
   });
 
@@ -66,7 +66,7 @@ export function updateBranch(
   input: { name: string; accurateDatabaseId: string; accurateBranchId: string },
 ) {
   return api(`/branches/${bId}`, {
-    method: 'PATCH',
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }

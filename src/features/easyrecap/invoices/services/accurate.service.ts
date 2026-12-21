@@ -44,7 +44,7 @@ export function searchAccurateMasters(
 }
 export function saveAccurateDestination(branchId: string, targetBranchId: string) {
   return api<AccurateStatus>(`/accurate/destinations/${encodeURIComponent(branchId)}`, {
-    method: 'PUT',
+    method: 'POST',
     body: JSON.stringify({ targetBranchId }),
   });
 }
@@ -54,7 +54,7 @@ export function saveAccurateMapping(
   input: { version: number; kind: 'customer' | 'item'; itemId?: string; masterId: string },
 ) {
   return api(`/accurate/imports/${batchId}/rows/${rowId}/mapping`, {
-    method: 'PUT',
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }

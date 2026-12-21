@@ -26,8 +26,8 @@ for (const mobile of [false, true]) {
       releaseDelete = resolve;
     });
     await page.route(`${api}/api/users`, (route) => route.fulfill({ json: [actor, target] }));
-    await page.route(`${api}/api/users/${target.id}`, async (route) => {
-      expect(route.request().method()).toBe('DELETE');
+    await page.route(`${api}/api/users/${target.id}/delete`, async (route) => {
+      expect(route.request().method()).toBe('POST');
       attempts++;
       if (attempts === 1) {
         await route.fulfill({

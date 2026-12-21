@@ -214,7 +214,7 @@ async function fixture(
       batch.version++;
       return json(batch);
     }
-    if (path.endsWith('/mapping') && method === 'PUT') {
+    if (path.endsWith('/mapping') && method === 'POST') {
       const input = route.request().postDataJSON() as (typeof saves)[number];
       saves.push(input);
       if (state.failSave)
@@ -1151,7 +1151,7 @@ for (const mobile of [false, true]) {
     delete benefit.redemptionNote;
     let saved = false;
     await page.route('**/api/imports/review-batch/rows/review-row/redemptions', async (route) => {
-      expect(route.request().method()).toBe('PATCH');
+      expect(route.request().method()).toBe('POST');
       expect(route.request().postDataJSON()).toEqual({
         version: 1,
         itemIds: ['redeemed-1'],

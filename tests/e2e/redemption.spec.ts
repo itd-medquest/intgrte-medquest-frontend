@@ -38,7 +38,7 @@ for (const mobile of [false, true])
       await expect(
         page.getByRole('heading', { name: /^Selamat (pagi|siang|malam) - / }),
       ).toBeVisible();
-      const settings = await page.request.patch(`${api}/api/settings/accurate`, {
+      const settings = await page.request.post(`${api}/api/settings/accurate`, {
         headers: { Origin: origin },
         data: {
           enabled: !full,
@@ -57,7 +57,7 @@ for (const mobile of [false, true])
         page.getByLabel('Perusahaan tujuan upload', { exact: true }),
       );
       if (!full) {
-        const destination = await page.request.put(`${api}/api/accurate/destinations/${branch}`, {
+        const destination = await page.request.post(`${api}/api/accurate/destinations/${branch}`, {
           headers: { Origin: origin },
           data: { targetBranchId: '300' },
         });

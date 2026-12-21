@@ -40,7 +40,7 @@ export function reviewStatus(
   input: { version: number; businessStatus: string },
 ) {
   return api<Batch>(`/imports/${batchId}/rows/${detailId}`, {
-    method: 'PATCH',
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }
@@ -51,7 +51,7 @@ export function markReviewed(
   input: { version: number; exceptionReason?: string },
 ) {
   return api<Batch>(`/imports/${batchId}/rows/${detailId}/reviewed`, {
-    method: 'PATCH',
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }
@@ -72,15 +72,15 @@ export function submitBatch(
 }
 
 export function removeFile(batchId: string, deleteFileId: string, input: { version: number }) {
-  return api<{ deleted: boolean; batch?: Batch }>(`/imports/${batchId}/files/${deleteFileId}`, {
-    method: 'DELETE',
+  return api<{ deleted: boolean; batch?: Batch }>(`/imports/${batchId}/files/${deleteFileId}/delete`, {
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
 export function removeBatch(deleteTargetId: string, input: { version: number }) {
-  return api('/imports/' + deleteTargetId, {
-    method: 'DELETE',
+  return api('/imports/' + deleteTargetId + '/delete', {
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }
@@ -92,9 +92,9 @@ export function removeInvoiceSimulation(
   token: string,
 ) {
   return api<{ ok: boolean }>(
-    `/imports/${encodeURIComponent(batchId)}/rows/${encodeURIComponent(rowId)}/simulation`,
+    `/imports/${encodeURIComponent(batchId)}/rows/${encodeURIComponent(rowId)}/simulation/delete`,
     {
-      method: 'DELETE',
+      method: 'POST',
       body: JSON.stringify({ version, token }),
     },
   );
@@ -107,8 +107,8 @@ export function removeItem(
   input: { version: number },
 ) {
   return api<Batch>(
-    `/imports/${batchId}/rows/${detailId}/items/${encodeURIComponent(itemToDeleteId)}`,
-    { method: 'DELETE', body: JSON.stringify(input) },
+    `/imports/${batchId}/rows/${detailId}/items/${encodeURIComponent(itemToDeleteId)}/delete`,
+    { method: 'POST', body: JSON.stringify(input) },
   );
 }
 
@@ -140,7 +140,7 @@ export function saveRedemptions(
   input: { version: number; itemIds: string[]; reason: string },
 ) {
   return api<Batch>(`/imports/${batchId}/rows/${rowId}/redemptions`, {
-    method: 'PATCH',
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }
@@ -161,7 +161,7 @@ export function correctItem(
   },
 ) {
   return api<Batch>(`/imports/${batchId}/rows/${rowId}/items/${encodeURIComponent(itemId)}`, {
-    method: 'PATCH',
+    method: 'POST',
     body: JSON.stringify(input),
   });
 }

@@ -237,7 +237,7 @@ async function mockApi(
             ? [{ id: '102', code: '110102', name: 'Bank BNI contoh', type: 'CASH_BANK' }]
             : [{ id: '201', code: '610001', name: 'Beban administrasi', type: 'EXPENSE' }],
       });
-    if (path === '/receipts/mappings' && method === 'PUT') {
+    if (path === '/receipts/mappings' && method === 'POST') {
       mappingAttempts++;
       if (mappingAttempts === 1)
         return json({ error: 'Contoh penolakan: akun belum tersedia.' }, 422);
@@ -316,7 +316,7 @@ async function mockApi(
         },
       });
     }
-    if (path === '/receipts/' + draftId && method === 'PUT') {
+    if (path === '/receipts/' + draftId && method === 'POST') {
       const body = route.request().postDataJSON();
       if (body.receiptNumber === 'DUPLICATE-RECEIPT')
         return json({ error: 'No. Bukti sudah dipakai oleh penerimaan lain.' }, 409);
@@ -585,6 +585,7 @@ for (const mobile of [false, true]) {
       .getByRole('alertdialog')
       .getByRole('button', { name: 'Ya, jalankan simulasi', exact: true })
       .click();
+    await expect(page.getByText(/Penerimaan sedang diproses/)).toBeVisible();
     await page.clock.runFor(16000);
     await expect(
       page.getByText('Simulasi penerimaan selesai. Tidak dikirim ke Accurate.', { exact: true }),
@@ -1133,6 +1134,7 @@ for (const mobile of [false, true])
       await expect(confirm).toContainText('Rp 198.600');
       await expect(confirm).toContainText('tanpa pengiriman ke Accurate');
       await confirm.getByRole('button', { name: 'Ya, jalankan simulasi', exact: true }).click();
+      await expect(page.getByText(/Penerimaan sedang diproses/)).toBeVisible();
       await page.clock.runFor(15100);
       await expect(
         page.getByText('Simulasi penerimaan selesai. Tidak dikirim ke Accurate.', { exact: true }),

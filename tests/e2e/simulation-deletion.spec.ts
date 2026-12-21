@@ -27,7 +27,7 @@ async function receiptsFixture(page: Page, blocked = false) {
   ];
   const deletes: unknown[] = [];
   await page.route('**/api/receipts**', async (route) => {
-    if (route.request().method() === 'DELETE') {
+    if (route.request().method() === 'POST' && route.request().url().endsWith('/delete')) {
       deletes.push(route.request().postDataJSON());
       if (blocked)
         return route.fulfill({
@@ -126,7 +126,7 @@ test('invoice simulation deletion sends the batch version and returns to history
   f.batch.rows[0].syncStatus = 'SYNCED';
   f.batch.rows[0].simulationDeletion = { allowed: true, token };
   const deletes: unknown[] = [];
-  await page.route('**/api/imports/route-batch/rows/row-route/simulation', async (route) => {
+  await page.route('**/api/imports/route-batch/rows/row-route/simulation/delete', async (route) => {
     deletes.push(route.request().postDataJSON());
     f.batch.rows = [];
     f.batch.status = 'DELETED';

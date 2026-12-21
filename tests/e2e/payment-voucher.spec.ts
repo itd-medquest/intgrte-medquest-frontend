@@ -264,7 +264,7 @@ test('Super Admin saves actual per-PT approval assignments to the backend', asyn
   let saved: unknown;
   let conflict = true;
   await page.route('**/api/payment-vouchers/assignments/actual-user', async (route) => {
-    if (route.request().method() === 'PUT') {
+    if (route.request().method() === 'POST') {
       if (conflict)
         return route.fulfill({
           status: 409,
@@ -334,7 +334,8 @@ test('new approval menu access appears in an existing session and revoked access
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Payment Voucher', exact: true })).toHaveCount(0);
   f.actor.access = [{ workspace: 'recap', menus: ['receipts', 'pvApprovals'] }];
-  // A separate user's browser has no local assignment event: the visible-tab poll must pick it up.
+  // Refresh remote access changes when returning to the workspace.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByRole('button', { name: 'Payment Voucher', exact: true })).toBeVisible({
     timeout: 20_000,
   });

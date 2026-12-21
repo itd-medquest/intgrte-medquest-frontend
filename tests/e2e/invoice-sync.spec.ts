@@ -48,8 +48,8 @@ async function fixture(page: Page, statuses: Status[] = ['RELINK_REQUIRED']) {
   let recovery: Batch | null = null;
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api/, '');
-    if (path === '/imports/recovery-batch' && recovery) {
-      if (route.request().method() === 'DELETE') {
+    if (['/imports/recovery-batch','/imports/recovery-batch/delete'].includes(path) && recovery) {
+      if (path.endsWith('/delete') && route.request().method() === 'POST') {
         expect(route.request().postDataJSON()).toEqual({ version: 1 });
         cancellations.push(path);
         for (const row of f.batch.rows) {
@@ -199,7 +199,7 @@ test('invoice recovery can be cancelled with confirmation and returns to the ori
   await expect(
     row.getByRole('button', { name: 'Sync Accurate INV-SYNC-0', exact: true }),
   ).toBeEnabled();
-  expect(f.cancellations).toEqual(['/imports/recovery-batch']);
+  expect(f.cancellations).toEqual(['/imports/recovery-batch/delete']);
   expect(f.writes.some((path) => /submit|sync$/.test(path))).toBe(false);
   expect(f.errors).toEqual([]);
 });

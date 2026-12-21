@@ -31,7 +31,7 @@ async function setup(page: Page, mobile: boolean, role = 'super_admin') {
   });
   expect(signIn.ok()).toBeTruthy();
   {
-    const connection = await page.request.patch(`${api}/api/settings/accurate`, {
+    const connection = await page.request.post(`${api}/api/settings/accurate`, {
       data: {
         enabled: true,
         accurate: {
@@ -43,7 +43,7 @@ async function setup(page: Page, mobile: boolean, role = 'super_admin') {
       headers: { Origin: 'http://localhost:3001' },
     });
     expect(connection.ok()).toBeTruthy();
-    const destination = await page.request.put(`${api}/api/accurate/destinations/branch-jakarta`, {
+    const destination = await page.request.post(`${api}/api/accurate/destinations/branch-jakarta`, {
       data: { targetBranchId: '300' },
       headers: { Origin: 'http://localhost:3001' },
     });

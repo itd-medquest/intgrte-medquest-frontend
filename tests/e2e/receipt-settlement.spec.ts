@@ -170,7 +170,7 @@ async function settlementFixture(page: Page) {
       (entry) => path === '/receipts/' + entry.id || path === '/receipts/' + entry.id + '/submit',
     );
     if (!row) return json({}, 404);
-    if (method === 'PUT') {
+    if (method === 'POST' && path === '/receipts/' + row.id) {
       const body = route.request().postDataJSON();
       const mapping = config.mappings.find((entry) => entry.id === body.mappingId);
       if (!mapping) throw new Error('Missing test mapping');

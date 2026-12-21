@@ -154,18 +154,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           pending = false;
         });
     };
-    const interval = window.setInterval(refresh, 15_000);
     window.addEventListener(pvAccessChanged, refresh);
     window.addEventListener(profileChanged, refresh);
-    window.addEventListener('storage', refresh);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       active = false;
-      window.clearInterval(interval);
       window.removeEventListener(pvAccessChanged, refresh);
       window.removeEventListener(profileChanged, refresh);
-      window.removeEventListener('storage', refresh);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };

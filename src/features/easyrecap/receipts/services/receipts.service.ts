@@ -36,7 +36,7 @@ export function saveReceiptMapping(
     'branchId' | 'bank' | 'method' | 'accountId' | 'feeAccountId' | 'version'
   > & { rateBps?: number },
 ) {
-  return api<ReceiptMapping>('/receipts/mappings', { method: 'PUT', body: JSON.stringify(input) });
+  return api<ReceiptMapping>('/receipts/mappings', { method: 'POST', body: JSON.stringify(input) });
 }
 export function prepareReceipt(invoiceId: string, sourceKey: string) {
   return api<ReceiptDraft>('/receipts/drafts', {
@@ -45,8 +45,8 @@ export function prepareReceipt(invoiceId: string, sourceKey: string) {
   });
 }
 export function removeReceiptSimulation(invoiceId: string, token: string) {
-  return api<{ ok: boolean }>(`/receipts/simulations/${encodeURIComponent(invoiceId)}`, {
-    method: 'DELETE',
+  return api<{ ok: boolean }>(`/receipts/simulations/${encodeURIComponent(invoiceId)}/delete`, {
+    method: 'POST',
     body: JSON.stringify({ token }),
   });
 }
@@ -63,7 +63,7 @@ export function saveReceipt(
     rateOverrideBps?: number | null;
   },
 ) {
-  return api<ReceiptDraft>(`/receipts/${id}`, { method: 'PUT', body: JSON.stringify(input) });
+  return api<ReceiptDraft>(`/receipts/${id}`, { method: 'POST', body: JSON.stringify(input) });
 }
 export function submitReceipt(id: string, version: number) {
   return api<ReceiptDraft>(`/receipts/${id}/submit`, {

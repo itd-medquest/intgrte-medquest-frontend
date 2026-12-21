@@ -39,13 +39,13 @@ export async function enablePush(key: string) {
   }
   subscription ??= await manager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
   await api(path + '/push', {
-    method: 'PUT',
+    method: 'POST',
     body: JSON.stringify({ subscription: subscription.toJSON() }),
   });
 }
 
 export async function disablePush() {
-  await api(path + '/push', { method: 'DELETE' });
+  await api(path + '/push/delete', { method: 'POST' });
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   await subscription?.unsubscribe();

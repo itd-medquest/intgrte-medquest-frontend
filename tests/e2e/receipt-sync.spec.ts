@@ -181,7 +181,7 @@ async function fixture(page: Page, outcomes: ReceiptAccurateCheck['status'][] = 
       }
       return route.fulfill({ json: check });
     }
-    if (path === '/receipts/' + detail.draft.id && method === 'PUT') {
+    if (path === '/receipts/' + detail.draft.id && method === 'POST') {
       const input = route.request().postDataJSON();
       saves.push(input);
       Object.assign(detail.draft, input, {
