@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { Moon, Sun } from 'lucide-react';
+import { toggleTheme } from '@/lib/theme-reveal';
 import { Button } from '@/components/ui/button';
 
 export function ThemeToggle() {
@@ -20,7 +21,7 @@ export function ThemeToggle() {
       aria-label={label}
       title={label}
       aria-pressed={mounted && resolvedTheme === 'dark'}
-      onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+      onClick={(event) => toggleTheme(event.currentTarget, resolvedTheme, setTheme)}
     >
       <Moon data-icon="inline-start" className="dark:hidden" />
       <Sun data-icon="inline-start" className="hidden dark:block" />

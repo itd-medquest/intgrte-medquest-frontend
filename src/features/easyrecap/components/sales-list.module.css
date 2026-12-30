@@ -1,0 +1,203 @@
+@media screen and (max-width: 760px) {
+  .list,
+  .list tbody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    width: 100%;
+    white-space: normal;
+  }
+  .list thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .list tbody {
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: color-mix(in srgb, var(--surface-muted) 40%, transparent);
+    border-top: 1px solid var(--border);
+  }
+  .list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0.875rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-xs);
+  }
+  .list tbody td {
+    grid-column: 1 / -1;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: none;
+    text-align: left;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .list td > div,
+  .list td p,
+  .list td span,
+  .list td button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .list .heading :is(strong, p:first-child, button),
+  .list td.customer {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .list .heading button {
+    height: auto;
+    padding: 0;
+    text-align: left;
+  }
+  .list td.date,
+  .list td.method,
+  .list .company,
+  .list td.items,
+  .invoices td :global(.cell-sub) {
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .list .heading strong span {
+    font-size: 0.75rem;
+  }
+  .history td.company {
+    grid-row: 2;
+    color: var(--foreground);
+    font-weight: 500;
+  }
+  .history tbody tr,
+  .receipts tbody tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  :is(.history, .receipts) td.heading {
+    grid-area: 1 / 1;
+    padding-top: 0.125rem;
+  }
+  .history td.status,
+  .receipts td.status > [data-slot='badge']:first-child,
+  .receipts td.status > div:first-child > [data-slot='badge'] {
+    grid-area: 1 / 2;
+    place-self: start end;
+  }
+  .history td.status > div {
+    justify-content: flex-end;
+    gap: 0.25rem;
+  }
+  :is(.history, .receipts) td.status [data-slot='badge'] {
+    height: auto;
+    min-height: 1.5rem;
+    max-width: 100%;
+    text-align: center;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  .receipts td.status,
+  .receipts td.status > div:first-child {
+    display: contents;
+  }
+  .receipts td.status > *,
+  .receipts td.status > div:first-child > * {
+    grid-column: 1 / -1;
+    margin: 0;
+    min-width: 0;
+  }
+  .invoices tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .invoices .check {
+    grid-area: 1 / 2;
+  }
+  .invoices .heading {
+    grid-area: 1 / 1;
+    align-self: center;
+  }
+  .list td.value {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: baseline;
+    gap: 0.125rem 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--surface-muted) 60%, transparent);
+    text-align: right;
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .list td.value::before {
+    content: attr(data-label);
+    text-align: left;
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .list td.value > :is(p, span:last-child) {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+  .invoices td.value > span:first-child {
+    font-size: 0.875rem;
+    color: var(--foreground);
+  }
+  .invoices .items {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+  .invoices .items > * {
+    margin: 0;
+  }
+  .receipts td.date {
+    grid-column: 1;
+  }
+  .receipts td.method {
+    grid-column: 2;
+    text-align: right;
+  }
+  .invoices .actions button.inspect {
+    order: -1;
+    gap: 0.5rem;
+    background: var(--control);
+    border-color: var(--control-border);
+    box-shadow: var(--shadow-xs);
+  }
+  .invoices .heading button {
+    color: var(--info-foreground);
+  }
+  .list td.actions {
+    margin-top: 0.25rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+  .list .actions > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+  .list :is(.check, .actions) button {
+    min-height: 2.625rem;
+    min-width: 2.625rem;
+    font-size: 0.8125rem;
+  }
+  .list .actions button[data-size='sm']:first-child,
+  .invoices .actions .inspect {
+    width: auto;
+    flex: 1 1 5rem;
+    padding-inline: 1rem;
+  }
+}

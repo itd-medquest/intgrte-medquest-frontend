@@ -1,5 +1,6 @@
 'use client';
 
+import cards from '../../components/sales-list.module.css';
 import { DeleteFailedButton } from '../../components/delete-failed-button';
 
 import { useEffect } from 'react';
@@ -227,7 +228,7 @@ export function ImportHistoryView({
           </div>
         ) : data?.items.length ? (
           <div className="overflow-x-auto" aria-busy={busy}>
-            <Table>
+            <Table className={`${cards.list} ${cards.history}`}>
               <TableHeader>
                 <TableRow>
                   <TableHead>BATCH / INVOICE</TableHead>
@@ -240,7 +241,7 @@ export function ImportHistoryView({
               <TableBody>
                 {data.items.map((entry) => (
                   <TableRow key={entry.id}>
-                    <TableCell>
+                    <TableCell className={cards.heading}>
                       <div className="flex max-w-64 flex-col gap-1.5">
                         <strong className="text-xs font-medium">
                           {entry.invoiceCount} invoice{' '}
@@ -256,12 +257,12 @@ export function ImportHistoryView({
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="tabular-nums">{dateTime(entry.createdAt)}</TableCell>
-                    <TableCell>
+                    <TableCell className={`${cards.date} tabular-nums`}>{dateTime(entry.createdAt)}</TableCell>
+                    <TableCell className={cards.company}>
                       {branches.find((branch) => branch.id === entry.branchId)?.name ??
                         entry.branchId}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={cards.status}>
                       <div className="flex max-w-72 flex-wrap gap-2">
                         {statuses.map(
                           ({ key, label, variant }) =>
@@ -279,7 +280,7 @@ export function ImportHistoryView({
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={cards.actions}>
                       <div className="flex justify-end gap-2">
                         <Button
                           variant="outline"

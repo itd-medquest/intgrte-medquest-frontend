@@ -1,5 +1,6 @@
 'use client';
 
+import cards from '../../components/sales-list.module.css';
 import { DeleteFailedButton } from '../../components/delete-failed-button';
 import { EmptyState, Loading, Modal, StatusBadge } from '@/components/ui';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -996,7 +997,7 @@ export function ImportsView({
                 </CardHeader>
                 <CardContent className="p-0">
                   <div className="table-scroll overflow-auto">
-                    <Table className="import-table">
+                    <Table className={`import-table ${cards.list} ${cards.invoices}`}>
                       <TableHeader>
                         <TableRow>
                           <TableHead>PEMERIKSAAN</TableHead>
@@ -1017,7 +1018,7 @@ export function ImportsView({
                             tabIndex={-1}
                             className={cn(requestedRow === row.id && 'bg-muted/50')}
                           >
-                            <TableCell>
+                            <TableCell className={cards.check}>
                               <Button
                                 type="button"
                                 disabled={busy}
@@ -1046,7 +1047,7 @@ export function ImportsView({
                                 )}
                               </Button>
                             </TableCell>
-                            <TableCell>
+                            <TableCell className={cards.heading}>
                               <Button
                                 className="invoice-link"
                                 onClick={() => openDetail(row)}
@@ -1061,7 +1062,7 @@ export function ImportsView({
                                   batch.files.find((f) => f.id === row.fileId)?.name}
                               </span>
                             </TableCell>
-                            <TableCell>
+                            <TableCell className={cards.items}>
                               <div className="flex flex-wrap items-center gap-2">
                                 <span>{row.candidate.items.length} layanan</span>
                                 {row.candidate.items.some((item) => item.redeemed) && (
@@ -1078,7 +1079,7 @@ export function ImportsView({
                                   : row.candidate.sourceFormat}
                               </span>
                             </TableCell>
-                            <TableCell className="amount font-semibold whitespace-nowrap tabular-nums">
+                            <TableCell className={`${cards.value} amount font-semibold whitespace-nowrap tabular-nums`} data-label="Total sumber">
                               {failedRead(row)
                                 ? 'Belum terbaca'
                                 : money(
@@ -1090,7 +1091,7 @@ export function ImportsView({
                                 </span>
                               )}
                             </TableCell>
-                            <TableCell>
+                            <TableCell className={cards.value} data-label="Pembayaran">
                               <span className="amount font-semibold whitespace-nowrap tabular-nums">
                                 {failedRead(row) ? 'Belum terbaca' : money(row.candidate.totalPaid)}
                               </span>
@@ -1100,7 +1101,7 @@ export function ImportsView({
                                   : `Outstanding ${money(row.candidate.outstanding)}`}
                               </span>
                             </TableCell>
-                            <TableCell>
+                            <TableCell className={cards.business}>
                               {row.candidate.businessStatus === 'UNKNOWN' ? (
                                 <span className="badge inline-flex items-center gap-1.25 rounded-[5px] whitespace-nowrap font-medium bg-muted/50 text-muted-foreground text-[10px] py-1.25 px-2 mobile:text-[9px] needs_review leading-[1.2]">
                                   Perlu konfirmasi
@@ -1109,7 +1110,7 @@ export function ImportsView({
                                 <StatusBadge status={row.candidate.businessStatus} />
                               )}
                             </TableCell>
-                            <TableCell>
+                            <TableCell className={cards.status}>
                               {row.accurateSync ? (
                                 <InvoiceSyncStatus row={row} />
                               ) : row.invoiceId || row.syncStatus ? (
@@ -1153,7 +1154,7 @@ export function ImportsView({
                                 </Badge>
                               )}
                             </TableCell>
-                            <TableCell>
+                            <TableCell className={cards.actions}>
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <InvoiceSyncActions row={row} busy={busy} sync={invoiceSync} />
                                 {batch.status === 'SUBMITTED' && row.invoiceId &&
@@ -1194,13 +1195,14 @@ export function ImportsView({
                                   )}
                                 <Button
                                   disabled={busy}
-                                  className="icon-button inline-flex items-center justify-center mobile:min-w-8.5"
+                                  className={cn(cards.inspect, 'icon-button inline-flex items-center justify-center mobile:min-w-8.5')}
                                   onClick={() => openDetail(row)}
                                   aria-label={`Periksa ${row.candidate.number || 'file'}`}
                                   variant="ghost"
                                   size="icon"
                                 >
                                   <Eye size={17} data-icon="inline-start" />
+                                  <span className="hidden mobile:inline">Periksa</span>
                                 </Button>
                               </div>
                             </TableCell>
