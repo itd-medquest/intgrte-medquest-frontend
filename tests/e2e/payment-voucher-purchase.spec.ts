@@ -752,3 +752,43 @@ test('guided Accurate review reflects the open tab and shows search examples', a
   await expect(picker).toBeVisible();
   expect(f.commands).toHaveLength(0);
 });
+
+test('voucher slider follows the active tab and stays clear of tracking', async ({ page }) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.vouchers = [pv()];
+  await page.setViewportSize({ width: 1710, height: 900 });
+  await page.goto('/easyrecap/payment-voucher/pengajuan?id=pv-purchase');
+  const next = page.getByRole('button', { name: 'Tampilkan invoice sumber' });
+  const previous = page.getByRole('button', { name: 'Tampilkan Payment Voucher' });
+  const tabs = page.getByRole('tablist', { name: 'Dokumen Payment Voucher' });
+  const panel = page.getByRole('tabpanel', { name: 'Payment Voucher' });
+  await expect(next).toBeInViewport();
+  const button = (await next.boundingBox())!;
+  const sheet = (await panel.boundingBox())!;
+  const aside = (await page
+    .locator('aside')
+    .filter({ hasText: 'Tracking persetujuan' })
+    .boundingBox())!;
+  expect(button.width).toBeGreaterThanOrEqual(44);
+  expect(button.x).toBeGreaterThan(sheet.x + sheet.width);
+  expect(button.x + button.width).toBeLessThan(aside.x);
+  await panel.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
+  await expect(next).toBeInViewport();
+  await next.click();
+  await expect(tabs.getByRole('tab', { name: 'Invoice sumber' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.locator('#pv-source-selected')).toBeInViewport();
+  await previous.click();
+  await expect(panel).toBeInViewport();
+  await tabs.getByRole('tab', { name: 'Module Accurate' }).click();
+  await expect(next).toBeHidden();
+  await expect(previous).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 810 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await tabs.getByRole('tab', { name: 'Invoice sumber' }).click();
+  await previous.click();
+  await expect(panel).toHaveCSS('transition-duration', '0s');
+  await expect(next).toBeVisible();
+});
