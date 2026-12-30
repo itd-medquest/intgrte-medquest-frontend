@@ -1,5 +1,7 @@
 'use client';
 
+import { DeleteFailedButton } from '../../components/delete-failed-button';
+
 import { useEffect } from 'react';
 
 import {
@@ -289,6 +291,14 @@ export function ImportHistoryView({
                           Buka
                           <ArrowRight data-icon="inline-end" />
                         </Button>
+                        {entry.status === 'SUBMITTED' && entry.counts.failed > 0 && (
+                          <DeleteFailedButton
+                            target={{ kind: 'imports', batchId: entry.id, version: entry.version }}
+                            label={`batch ${entry.id.slice(0, 8)}`}
+                            disabled={opening || busy}
+                            onDeleted={async () => { await load(); }}
+                          />
+                        )}
                         {entry.status === 'PREVIEW' && (
                           <Button
                             variant="destructive"

@@ -1,4 +1,6 @@
 'use client';
+import { PVHelp } from './pv-help';
+import { moduleTitles } from '../purchase-types';
 import { approvalJobTitle, approvalTitleRoles, voucherJobTitles } from '../lib/approval-title';
 import { useRef, useState } from 'react';
 import { Check, Send } from 'lucide-react';
@@ -73,6 +75,7 @@ export function DecisionDialog({
   const codeGate = useEmployeeCodeGate(setError);
   return (
     <Modal
+      titleAction={<PVHelp guide={returning ? 'return' : 'approve'} />}
       title={
         returning
           ? 'Kembalikan pengajuan'
@@ -129,10 +132,16 @@ export function DecisionDialog({
           'requesterId' in document &&
           document.approvalFlow === 'checked-last' &&
           document.purchaseReview && (
-            <p className="m-0 text-sm font-medium">
-              Setelah Anda menyetujui PV, Faktur Pembelian otomatis masuk antrean pengiriman ke
-              Accurate.
-            </p>
+            <div className="grid gap-2 text-sm font-medium">
+              {document.purchaseReview.findings?.map((note) => (
+                <p className="m-0" key={note}>
+                  {note}
+                </p>
+              ))}
+              Setelah Anda menyetujui PV,{' '}
+              {moduleTitles[document.purchaseReview.destination ?? 'purchase']} otomatis masuk
+              antrean pengiriman ke Accurate.
+            </div>
           )}
         {returning ? (
           <Field>
@@ -189,6 +198,7 @@ export function DecisionDialog({
       </form>
       {codeGate.profile && (
         <EmployeeCodeModal
+          titleAction={<PVHelp guide="code" />}
           profile={codeGate.profile}
           onClose={codeGate.dismiss}
           onSaved={codeGate.resume}
@@ -210,7 +220,11 @@ export function CompletePayment({ list, onClose }: { list: PVList; onClose: () =
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
   return (
-    <Modal title="Selesaikan pembayaran" onClose={onClose}>
+    <Modal
+      titleAction={<PVHelp guide="complete" />}
+      title="Selesaikan pembayaran"
+      onClose={onClose}
+    >
       <form
         className="flex flex-col gap-5 p-6 mobile:p-4"
         onSubmit={async (event) => {

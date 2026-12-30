@@ -1,4 +1,5 @@
 'use client';
+import { PVHelp } from './pv-help';
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,7 +12,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/cn';
+import { voucherTitle } from '../lib/workflow-view';
 import type { Voucher } from '../types';
+import { PrintVoucher } from './voucher-actions';
 import { VoucherDocument } from './voucher-document';
 import styles from './voucher-preview-dialog.module.css';
 
@@ -36,8 +39,12 @@ export function VoucherPreviewDialog({
           onClosed();
         }}
       >
-        <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-4 border-b px-6 py-4 mobile:px-4">
-          <DialogTitle>{voucher.number}</DialogTitle>
+        <DialogHeader className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-b px-6 py-4 mobile:px-4">
+          <div className="flex min-w-0 items-center gap-1">
+            <DialogTitle className="min-w-0 wrap-anywhere">{voucherTitle(voucher)}</DialogTitle>
+            <PVHelp guide="peek" />
+          </div>
+          <PrintVoucher voucher={voucher} />
           <DialogClose asChild>
             <Button type="button" variant="ghost" size="icon" aria-label="Tutup">
               <X data-icon="inline-start" />

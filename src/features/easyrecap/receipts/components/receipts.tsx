@@ -1,5 +1,7 @@
 'use client';
 
+import { DeleteFailedButton } from '../../components/delete-failed-button';
+
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { receiptHistoryPath, receiptReviewPath } from '../../routes';
@@ -503,6 +505,14 @@ export function ReceiptsView({
                           onUpdated={refreshAfterSync}
                           onEdit={(draft) => router.push(receiptReviewPath(draft.id))}
                         />
+                        {['NEEDS_REVIEW', 'FAILED'].includes(row.status) && row.draft?.status !== 'SUCCEEDED' && (
+                          <DeleteFailedButton
+                            target={{ kind: 'receipts', invoiceId: row.invoiceId, mode: row.mode ?? 'live' }}
+                            label={row.invoiceNumber}
+                            disabled={busy || syncing}
+                            onDeleted={async () => { await load(); }}
+                          />
+                        )}
                         {row.mode === 'simulation' &&
                           row.simulationDeletion?.allowed &&
                           row.simulationDeletion.token && (

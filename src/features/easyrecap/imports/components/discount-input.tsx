@@ -1,19 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { ChevronRight } from 'lucide-react';
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from '@/components/ui/input-group';
-import { Button } from '@/components/ui/button';
+import { InputModeSwitch } from '@/components/ui/input-mode-switch';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { discountForBase } from '@/features/easyrecap/invoices/utils/package-calculation';
 import { money } from '@/lib/format';
-import { cn } from '@/lib/cn';
 
 export type DiscountDraft = {
   mode: 'percent' | 'amount';
@@ -44,49 +35,9 @@ export function DiscountInput({
   label: string;
   id?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const option = useRef<HTMLButtonElement>(null);
   const amount = discountForBase(base, discountPayload(base, value));
   const percent = base > 0 ? (amount / base) * 100 : 0;
   const alternative = value.mode === 'amount' ? 'percent' : 'amount';
-
-  useEffect(() => {
-    if (!open) return;
-    function dismiss(event: PointerEvent) {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
-  }, [open]);
-
-  const formatTrigger = (
-    <CollapsibleTrigger asChild>
-      <InputGroupButton
-        ref={trigger}
-        size="sm"
-        className="h-8 gap-1 px-2"
-        aria-label={`Jenis diskon ${label}: ${value.mode === 'amount' ? 'Nominal (Rp)' : 'Persentase (%)'}`}
-        disabled={disabled}
-        onKeyDown={(event) => {
-          if (event.key !== 'ArrowRight' || disabled) return;
-          event.preventDefault();
-          setOpen(true);
-          requestAnimationFrame(() => option.current?.focus());
-        }}
-      >
-        <span aria-hidden="true">{value.mode === 'amount' ? 'Rp' : '%'}</span>
-        <ChevronRight
-          aria-hidden="true"
-          className={cn(
-            'transition-transform duration-150 ease-out motion-reduce:transition-none',
-            open && 'rotate-180',
-          )}
-        />
-      </InputGroupButton>
-    </CollapsibleTrigger>
-  );
 
   function switchFormat() {
     const valid =
@@ -96,38 +47,21 @@ export function DiscountInput({
       value: valid ? String(alternative === 'amount' ? amount : Number(percent.toFixed(6))) : '',
       ...(valid ? { exactAmount: amount, basis: base } : {}),
     });
-    setOpen(false);
-    requestAnimationFrame(() => trigger.current?.focus());
   }
-
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <Collapsible
-        ref={root}
-        open={open && !disabled}
-        onOpenChange={setOpen}
-        disabled={disabled}
-        className="relative isolate min-w-0 [contain:layout_style]"
+      <InputModeSwitch
         data-discount-control=""
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && open) {
-            event.preventDefault();
-            event.stopPropagation();
-            setOpen(false);
-            trigger.current?.focus();
-          }
-        }}
+        current={value.mode === 'amount' ? 'Rp' : '%'}
+        alternative={alternative === 'amount' ? 'Rp' : '%'}
+        triggerLabel={`Jenis diskon ${label}: ${value.mode === 'amount' ? 'Nominal (Rp)' : 'Persentase (%)'}`}
+        groupLabel={`Pilihan format diskon ${label}`}
+        optionLabel={alternative === 'amount' ? 'Nominal (Rp)' : 'Persentase (%)'}
+        disabled={disabled}
+        onSwitch={switchFormat}
       >
-        <div
-          className={cn(
-            'discount-format-front relative z-10 min-w-0',
-            open && !disabled && 'mr-11',
-          )}
-        >
-          {value.mode === 'amount' ? (
+        {(formatTrigger) =>
+          value.mode === 'amount' ? (
             <CurrencyInput
               id={id}
               aria-label={`Diskon nominal ${label}`}
@@ -157,34 +91,9 @@ export function DiscountInput({
               />
               <InputGroupAddon align="inline-end">{formatTrigger}</InputGroupAddon>
             </InputGroup>
-          )}
-        </div>
-        <CollapsibleContent
-          forceMount
-          role="group"
-          aria-label={`Pilihan format diskon ${label}`}
-          aria-hidden={!open || disabled}
-          inert={!open || disabled}
-          className="absolute inset-0"
-        >
-          <div
-            className="discount-format-slide absolute inset-0 overflow-hidden rounded-full border border-control-border bg-control"
-            data-state={open && !disabled ? 'open' : 'closed'}
-          >
-            <Button
-              ref={option}
-              type="button"
-              variant="ghost"
-              disabled={disabled}
-              aria-label={alternative === 'amount' ? 'Nominal (Rp)' : 'Persentase (%)'}
-              className="absolute inset-y-0 right-0 h-full w-11 rounded-full p-0"
-              onClick={switchFormat}
-            >
-              {alternative === 'amount' ? 'Rp' : '%'}
-            </Button>
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
+          )
+        }
+      </InputModeSwitch>
       <p className="text-xs text-muted-foreground tabular-nums">
         {Number.isFinite(amount) && value.value.trim()
           ? value.mode === 'amount'

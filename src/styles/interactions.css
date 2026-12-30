@@ -100,6 +100,40 @@
   transition-delay: 0s;
 }
 
+/* Move only the focused validation target, keeping grouped inputs together. */
+@media (prefers-reduced-motion: no-preference) {
+  :is([aria-invalid='true'], [data-validation-summary], :user-invalid):focus:not(
+      [data-slot='input-group-control']
+    ),
+  [data-slot='input-group']:has(
+    [data-slot='input-group-control']:is([aria-invalid='true'], :user-invalid):focus
+  ) {
+    animation: validation-nudge 460ms ease-in-out;
+  }
+
+  @keyframes validation-nudge {
+    0%,
+    100% {
+      translate: 0;
+    }
+    16% {
+      translate: -4px;
+    }
+    35% {
+      translate: 4px;
+    }
+    54% {
+      translate: -2px;
+    }
+    73% {
+      translate: 2px;
+    }
+    88% {
+      translate: -1px;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .discount-format-front {
     transition: none;

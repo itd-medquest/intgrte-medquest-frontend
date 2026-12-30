@@ -1,0 +1,32 @@
+.printSheet {
+  display: none;
+}
+@media print {
+  body:has(> .printSheet) > :not(.printSheet) {
+    display: none !important;
+  }
+  body:has(> .printSheet) {
+    height: auto !important;
+    overflow: visible !important;
+    background: white;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .printSheet {
+    display: block;
+    color-scheme: light;
+    print-color-adjust: exact;
+  }
+  .printSheet [role='region'] {
+    overflow: visible;
+  }
+  .printSheet article {
+    min-width: 0;
+  }
+  .printSheet article ~ *, .printSheet > div > :not([role='region']) {
+    display: none;
+  }
+  .printSheet tr {
+    break-inside: avoid;
+  }
+}

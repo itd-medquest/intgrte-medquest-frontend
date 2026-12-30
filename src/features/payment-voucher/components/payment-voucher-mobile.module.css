@@ -261,14 +261,14 @@
   .page :is(.requests, .lists) td:not(:nth-child(4), :nth-child(5)) {
     padding: 0;
   }
-  .page :is(.requests, .lists) tbody:not(:empty) {
+  .page :is(.tasks, .requests, .lists) tbody:not(:empty) {
     display: grid;
     gap: 0.75rem;
     padding: 0.75rem;
     background: color-mix(in srgb, var(--surface-muted) 40%, transparent);
     border-top: 1px solid var(--border);
   }
-  .page :is(.requests, .lists) tbody tr {
+  .page :is(.tasks, .requests, .lists) tbody tr {
     gap: 0 0.5rem;
     padding: 0.875rem;
     border: 1px solid var(--border);
@@ -333,39 +333,68 @@
     .toolbar [data-slot='tabs-count'] {
       display: none;
     }
-    .page :is(.requests, .lists) tbody tr td:nth-child(3),
-    .page :is(.requests, .lists) tbody tr td:last-child {
+    .page .lists tbody tr td:nth-child(3),
+    .page .lists tbody tr td:last-child {
       grid-column: 1/-1;
     }
-    .page :is(.requests, .lists) tbody tr td:nth-child(3) {
+    .page .lists tbody tr td:nth-child(3) {
       grid-row: 5;
       margin-bottom: 0.5rem;
     }
-    .page :is(.requests, .lists) tbody tr td:last-child {
+    .page .lists tbody tr td:last-child {
       grid-row: 6;
     }
   }
+  .page :is(.requests, .tasks) tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .page :is(.requests, .tasks) td {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+  .page :is(.requests, .tasks) td:nth-child(3),
+  .page :is(.requests, .tasks) td:last-child {
+    order: 1;
+    flex-basis: auto;
+  }
+  .page :is(.requests, .tasks) td:last-child {
+    margin-left: auto;
+  }
   .page :is(.tasks, .requests, .lists) td:nth-child(3) {
-    grid-column: 1;
-    grid-row: var(--action-row, 5);
     font-size: 1rem;
     font-weight: 600;
   }
-  .page :is(.tasks, .requests, .lists) td:last-child {
+  .page .lists td:nth-child(3) {
+    grid-column: 1;
+    grid-row: 5;
+  }
+  .page .lists td:last-child {
     grid-column: 2;
-    grid-row: var(--action-row, 5);
+    grid-row: 5;
   }
   .page :is(.tasks, .requests, .lists, .sync) td:last-child button {
-    min-height: 2.625rem;
-    width: 100%;
-    padding-inline: 0.875rem;
-    color: var(--primary);
+    min-height: 2.5rem;
   }
-  .tasks {
-    --action-row: 4;
+  .page .requests td:last-child button[data-size^='icon'] {
+    width: 2.5rem;
+  }
+  .page :is(.tasks, .requests, .lists, .sync) td:last-child button[data-size='sm'] {
+    padding-inline: 0.75rem;
+  }
+  .page .tasks td:nth-child(2) {
+    margin-top: 0.25rem;
   }
   .page .tasks td:nth-child(4) {
-    grid-row: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem;
+    margin-block: 0.75rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--surface-muted) 60%, transparent);
   }
   .page .sync td:last-child {
     margin-top: 0.25rem;

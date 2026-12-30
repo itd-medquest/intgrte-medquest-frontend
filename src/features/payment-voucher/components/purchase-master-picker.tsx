@@ -1,4 +1,5 @@
 'use client';
+import { PVHelp } from './pv-help';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Check, ChevronRight, Search, X } from 'lucide-react';
 import { Modal } from '@/components/ui';
@@ -64,6 +65,7 @@ export function PurchaseMasterButton({
 export function PurchaseMasterPicker({
   companyId,
   kind,
+  payable,
   selectedValue,
   lineDescription,
   initialSearch = '',
@@ -72,12 +74,14 @@ export function PurchaseMasterPicker({
 }: {
   companyId: string;
   kind: PurchaseMasterKind;
+  payable?: boolean | 'bank';
   selectedValue?: string;
   lineDescription?: string;
   initialSearch?: string;
   onSelect: (master: PurchaseMaster) => void;
   onClose: () => void;
 }) {
+  const label = payable === 'bank' ? 'Akun kas/bank' : names[kind];
   const [search, setSearch] = useState(initialSearch);
   const [appliedSearch, setAppliedSearch] = useState(initialSearch);
   const request = useRef(0);
@@ -95,7 +99,8 @@ export function PurchaseMasterPicker({
     setNextRows([]);
     let items: PurchaseMaster[];
     try {
-      items = cached ?? (await searchPurchaseMasters(companyId, kind, query, nextPage)).items;
+      items =
+        cached ?? (await searchPurchaseMasters(companyId, kind, query, nextPage, payable)).items;
       if (current !== request.current) return;
       setAppliedSearch(query);
       setRows(items);
@@ -112,7 +117,7 @@ export function PurchaseMasterPicker({
     // A full page may be the last. Check ahead without blocking the current choices.
     if (items.length < pageSize || nextPage >= maxPage) return;
     try {
-      const next = await searchPurchaseMasters(companyId, kind, query, nextPage + 1);
+      const next = await searchPurchaseMasters(companyId, kind, query, nextPage + 1, payable);
       if (current !== request.current) return;
       const ids = new Set(items.map((item) => item.id));
       if (next.items.some((item) => !ids.has(item.id))) setNextRows(next.items);
@@ -155,7 +160,22 @@ export function PurchaseMasterPicker({
   }
   return (
     <Modal
-      title={`Pilih ${names[kind]} Accurate`}
+      titleAction={
+        <PVHelp
+          guide="master"
+          example={
+            payable === 'bank'
+              ? 'BCA'
+              : {
+                  vendor: 'PT ABC',
+                  item: 'Kertas A4',
+                  glaccount: 'Biaya operasional',
+                  'payment-term': 'net 30',
+                }[kind]
+          }
+        />
+      }
+      title={`Pilih ${label} Accurate`}
       onClose={onClose}
       className="flex max-h-[85dvh] w-[min(640px,calc(100vw-2rem))] flex-col overflow-y-auto"
     >
@@ -181,7 +201,7 @@ export function PurchaseMasterPicker({
                 id="purchase-master-search"
                 value={search}
                 maxLength={100}
-                placeholder={`Cari ${names[kind].toLocaleLowerCase('id-ID')}`}
+                placeholder={`Cari ${label.toLocaleLowerCase('id-ID')}`}
                 onChange={(event) => setSearch(event.target.value)}
               />
               <InputGroupAddon>
@@ -218,7 +238,7 @@ export function PurchaseMasterPicker({
         )}
         <ul
           ref={results}
-          aria-label={`Daftar ${names[kind]} Accurate`}
+          aria-label={`Daftar ${label} Accurate`}
           aria-busy={busy}
           className="intgrte-scrollbar m-0 min-h-20 list-none overflow-y-auto rounded-lg border border-border p-0"
         >

@@ -1,4 +1,5 @@
 ﻿'use client';
+import { PVHelp } from './pv-help';
 import { useEffect, useState } from 'react';
 import { signatureQR } from '../lib/signature-qr';
 import { Check, Clock3, CornerUpLeft, FileCheck2 } from 'lucide-react';
@@ -51,7 +52,7 @@ export function ApprovalTracking({
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Tracking persetujuan</CardTitle>
+          <CardTitle data-pv-tracking="">Tracking persetujuan</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-5 pb-5">
           {items.map((item, index) => (
@@ -185,7 +186,7 @@ function SignatureProof({
     };
   }, [item, number, version]);
   return (
-    <Modal title="Bukti persetujuan" onClose={onClose}>
+    <Modal titleAction={<PVHelp guide="proof" />} title="Bukti persetujuan" onClose={onClose}>
       <div className="flex flex-col items-center gap-4 p-6 text-center">
         <Badge variant="info">Persetujuan tercatat</Badge>
         {item.signature?.image && (

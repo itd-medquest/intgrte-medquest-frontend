@@ -13,7 +13,13 @@ export function purchaseReviewTotal(voucher: Voucher, review: PurchaseReview) {
 
 export function purchaseReviewKey(review: PurchaseReview) {
   return JSON.stringify({
-    formNumber: review.formNumber.trim(),
+    destination: review.destination ?? 'purchase',
+    automatic: !!review.automatic,
+    payableId: review.payableId,
+    bankId: review.bankId,
+    payee: review.payee,
+    dueDate: review.dueDate,
+    formNumber: review.automatic ? '' : review.formNumber.trim(),
     vendorId: review.vendorId,
     invoiceNumber: review.invoiceNumber.trim(),
     date: review.date,
@@ -46,11 +52,27 @@ export function purchaseReviewIssues(
   masters: Record<string, PurchaseMaster>,
 ): PurchaseReviewIssue[] {
   const issues: PurchaseReviewIssue[] = [];
-  if (!review.formNumber.trim())
-    issues.push({ field: 'formNumber', message: 'Isi No. Form Faktur Pembelian.' });
-  if (!review.vendorId.trim())
+  const expense = review.destination === 'expense';
+  const payment = review.destination === 'payment';
+  if (payment && !review.bankId) issues.push({ field: 'bankId', message: 'Pilih akun kas/bank.' });
+  if (payment && !review.payee?.trim())
+    issues.push({ field: 'payee', message: 'Isi penerima pembayaran.' });
+  if (expense && !review.payableId)
+    issues.push({ field: 'payableId', message: 'Pilih akun Hutang Beban.' });
+  if (expense && !review.dueDate)
+    issues.push({ field: 'dueDate', message: 'Isi jatuh tempo beban.' });
+  if (!review.automatic && !review.formNumber.trim())
+    issues.push({
+      field: 'formNumber',
+      message: payment
+        ? 'Isi No. Pembayaran.'
+        : expense
+          ? 'Isi No. Beban.'
+          : 'Isi No. Form Faktur Pembelian.',
+    });
+  if (!payment && !expense && !review.vendorId.trim())
     issues.push({ field: 'vendorId', message: 'Pilih pemasok dari Accurate.' });
-  if (!review.invoiceNumber.trim())
+  if (!payment && !expense && !review.invoiceNumber.trim())
     issues.push({ field: 'invoiceNumber', message: 'Isi No. Faktur pemasok.' });
   const date = new Date(review.date);
   if (
@@ -59,7 +81,7 @@ export function purchaseReviewIssues(
     date.toISOString().slice(0, 10) !== review.date
   )
     issues.push({ field: 'date', message: 'Isi tanggal invoice yang valid.' });
-  if (!review.paymentTerm.trim())
+  if (!payment && !expense && !review.paymentTerm.trim())
     issues.push({ field: 'paymentTerm', message: 'Pilih syarat pembayaran dari Accurate.' });
   if (
     currencyOf(voucher) !== 'IDR' &&
@@ -135,13 +157,17 @@ export function purchaseReviewIssues(
         message: `Periksa perhitungan nominal untuk ${row.description}.`,
       });
   }
-  if (!review.lines.some((line) => line.kind === 'item'))
+  if (!payment && !expense && !review.lines.some((line) => line.kind === 'item'))
     issues.push({ field: 'lines', message: 'Tambahkan minimal satu barang/jasa Accurate.' });
   const total = purchaseReviewTotal(voucher, review);
   if (!validAmount(total, currencyOf(voucher)) || total <= 0)
     issues.push({
       field: 'lines',
-      message: 'Total Faktur Pembelian harus lebih dari 0 dan dalam batas nominal PV.',
+      message: payment
+        ? 'Total pembayaran harus positif dan dalam batas nominal PV.'
+        : expense
+          ? 'Total beban harus lebih dari 0 dan dalam batas nominal PV.'
+          : 'Total Faktur Pembelian harus lebih dari 0 dan dalam batas nominal PV.',
     });
   return issues;
 }
@@ -170,6 +196,12 @@ export function seedPurchaseReview(voucher: Voucher, companyName: string): Purch
     const { vendorId, rate, formNumber, invoiceNumber, date, paymentTerm, description, lines } =
       voucher.purchaseReview;
     return {
+      destination: voucher.purchaseReview.destination,
+      automatic: voucher.purchaseReview.automatic,
+      payableId: voucher.purchaseReview.payableId,
+      bankId: voucher.purchaseReview.bankId,
+      payee: voucher.purchaseReview.payee,
+      dueDate: voucher.purchaseReview.dueDate,
       vendorId,
       rate,
       formNumber,
@@ -190,7 +222,7 @@ export function seedPurchaseReview(voucher: Voucher, companyName: string): Purch
     vendorId: '',
     formNumber: header?.formNumber ?? '',
     invoiceNumber: header?.invoiceNumber || voucher.invoiceNumber,
-    date: header?.date || voucher.date,
+    date: voucherInvoices(voucher)[0]?.date || voucher.date || header?.date || '',
     paymentTerm: header?.paymentTerm || 'C.O.D',
     description:
       header?.description ||

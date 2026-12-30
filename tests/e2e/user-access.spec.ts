@@ -44,6 +44,18 @@ for (const mobile of [false, true])
         accessVersion: 2,
       },
     ]);
+    for (const label of ['Director', 'Employee']) {
+      await page.getByRole('button', { name: 'Edit pengguna Custom Finance', exact: true }).click();
+      await dialog.getByRole('combobox').click();
+      await page.getByRole('option', { name: label, exact: true }).click();
+      await expect(dialog.getByLabel('Easy Recap', { exact: true })).not.toBeChecked();
+      await expect(dialog.getByLabel('Command', { exact: true })).not.toBeChecked();
+      await expect(dialog.getByLabel('User Management', { exact: true })).toHaveCount(0);
+      await expect(dialog).toContainText('belum dapat membuka ruang kerja');
+      await dialog.getByRole('button', { name: 'Simpan pengguna', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      expect(updates.at(-1)).toEqual({ role: label.toLowerCase(), active: true, access: [], accessVersion: 2 });
+    }
     await page.getByRole('button', { name: 'Edit pengguna Custom Finance', exact: true }).click();
     await dialog.getByRole('combobox').click();
     await page.getByRole('option', { name: 'Viewer', exact: true }).click();

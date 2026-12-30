@@ -258,3 +258,23 @@ for (const code of ['USD', 'CNY'] as const)
     await expect(doc).not.toContainText('rupiah');
     expect(f.errors).toEqual([]);
   });
+
+test('guided PV picker stays inside the nested modal', async ({ page }) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.vouchers = [ready('1', 150000)];
+  await page.goto('/easyrecap/payment-voucher/pv-list');
+  await page.getByRole('button', { name: 'Buat PV List', exact: true }).click();
+  const list = page.getByRole('dialog', { name: 'Buat PV List', exact: true });
+  await list.getByRole('button', { name: 'Tambah PV ke BCA' }).click();
+  const picker = page.getByRole('dialog', { name: 'Tambah PV ke BCA' });
+  await picker.getByRole('button', { name: 'Panduan halaman' }).click();
+  const guide = page.locator('dialog[open]');
+  await expect(guide).toContainText('Cari PV');
+  await guide.getByRole('button', { name: 'Lanjut' }).click();
+  await expect(guide).toContainText('Mata uang');
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeVisible();
+  await picker.getByRole('button', { name: 'Batal' }).click();
+  await expect(list).toBeVisible();
+  expect(f.commands).toHaveLength(0);
+});

@@ -306,6 +306,10 @@ export async function paymentVoucherAPI(page: Page) {
         doc.purchaseSync = { status: 'synced', accurateNumber: 'Synthetic purchase' };
       return route.fulfill({ json: { id: doc.id } });
     }
+    if (path.endsWith('/delete')) {
+      state.vouchers = state.vouchers.filter((item) => item.id !== path.split('/')[2]);
+      return route.fulfill({ json: { id: path.split('/')[2] } });
+    }
     if (path.endsWith('/complete')) {
       state.lists[0].status = 'done';
       state.lists[0].paidAt = new Date().toISOString();

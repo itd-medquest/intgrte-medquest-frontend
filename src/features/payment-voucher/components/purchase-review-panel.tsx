@@ -1,4 +1,5 @@
 'use client';
+import { moduleTitles, type Destination } from '../purchase-types';
 import { useEffect, useRef, useState } from 'react';
 import { Save, RefreshCw, Plus } from 'lucide-react';
 import {
@@ -11,6 +12,9 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel, FieldDescription, FieldError } from '@/components/ui/field';
+import { InputModeSwitch } from '@/components/ui/input-mode-switch';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { CurrencyInput } from '@/components/ui/currency-input';
@@ -29,7 +33,11 @@ import {
 } from '../lib/purchase';
 import type { PurchaseReviewIssue } from '../lib/purchase';
 import { currencyOf, currencyPrefix, pvMoney, roundAmount } from '../lib/currency';
-import { savePurchaseReview, retryPurchase } from '../services/payment-voucher-api';
+import {
+  previewPVNumber,
+  savePurchaseReview,
+  retryPurchase,
+} from '../services/payment-voucher-api';
 import { PurchaseReviewLine } from './purchase-review-line';
 import { PurchaseMasterButton, PurchaseMasterPicker } from './purchase-master-picker';
 import { PurchaseSyncBadge } from './purchase-sync-badge';
@@ -38,9 +46,11 @@ import type { PurchaseLine, PurchaseMaster, PurchaseMasterKind } from '../purcha
 
 export function PurchaseReviewPanel({
   voucher,
+  onDestinationChange,
   onDirtyChange,
 }: {
   voucher: Voucher;
+  onDestinationChange?: (destination: Destination) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { directory, companies, mutate, saving } = usePaymentVoucher();
@@ -52,15 +62,76 @@ export function PurchaseReviewPanel({
   );
   const [vendor, setVendor] = useState(voucher.purchaseReview?.vendorName ?? '');
   const [customDescription, setCustomDescription] = useState(
-    !!voucher.purchaseReview?.description || !!voucher.purchaseHeader?.description,
+    !!voucher.purchaseReview || !!voucher.purchaseHeader?.description,
   );
-  const [picker, setPicker] = useState<{ kind: PurchaseMasterKind; rowId?: string } | null>(null);
+  const [picker, setPicker] = useState<{
+    kind: PurchaseMasterKind;
+    payable?: boolean | 'bank';
+    rowId?: string;
+  } | null>(null);
   const [savedKey, setSavedKey] = useState(() =>
     voucher.purchaseReview
       ? purchaseReviewKey(seedPurchaseReview(voucher, company?.name ?? ''))
       : null,
   );
-  const [activeKind, setActiveKind] = useState<PurchaseLine['kind']>('item');
+  const destination = review.destination ?? 'purchase';
+  const payment = destination === 'payment';
+  const accountOnly = destination !== 'purchase';
+  const title = moduleTitles[destination];
+  const [bank, setBank] = useState(voucher.purchaseReview?.bank);
+  const [payable, setPayable] = useState(voucher.purchaseReview?.payable);
+  const [preview, setPreview] = useState('');
+  const [activeKind, setActiveKind] = useState<PurchaseLine['kind']>(
+    accountOnly ? 'expense' : 'item',
+  );
+  const drafts = useRef(
+    new Map<Destination, { review: typeof review; masters: typeof masters; custom: boolean }>(),
+  );
+  function switchDestination(target: Destination) {
+    const next = target !== 'purchase';
+    if (target === destination) return;
+    drafts.current.set(destination, { review, masters, custom: customDescription });
+    const draft = drafts.current.get(target);
+    setReview(
+      draft?.review ?? {
+        ...review,
+        destination: target,
+        bankId: undefined,
+        payee: target === 'payment' ? voucher.paidTo?.name || voucher.vendor || '' : undefined,
+        automatic: false,
+        formNumber: '',
+        vendorId: '',
+        dueDate: target === 'expense' ? voucher.dueDate : undefined,
+        payableId: undefined,
+        description: voucher.description.slice(0, 1000),
+        lines: next
+          ? review.lines.map((line) => ({
+              ...line,
+              kind: 'expense',
+              masterId: line.kind === 'expense' ? line.masterId : '',
+            }))
+          : seedPurchaseReview({ ...voucher, purchaseReview: undefined }, company?.name ?? '')
+              .lines,
+      },
+    );
+    setMasters(
+      draft?.masters ??
+        (next
+          ? Object.fromEntries(
+              Object.entries(masters).filter(([id]) =>
+                review.lines.some((line) => line.rowId === id && line.kind === 'expense'),
+              ),
+            )
+          : {}),
+    );
+    setCustomDescription(draft?.custom ?? next);
+    setActiveKind(next ? 'expense' : 'item');
+    setError('');
+    setValidationAttempt(0);
+  }
+  useEffect(() => {
+    onDestinationChange?.(destination);
+  }, [destination, onDestinationChange]);
   const [error, setError] = useState('');
   const [validationAttempt, setValidationAttempt] = useState(0);
   const validationSummary = useRef<HTMLDivElement>(null);
@@ -93,6 +164,28 @@ export function PurchaseReviewPanel({
     !locked &&
     ((voucher.status === 'checker' && canApproveVoucher(voucher, checker)) ||
       voucher.status === 'ready');
+  useEffect(() => {
+    if (!editable || !review.automatic) return;
+    let active = true;
+    setPreview('Memeriksa nomor terakhir di Accurate…');
+    void previewPVNumber(voucher.companyId, destination)
+      .then((result) => {
+        if (active)
+          setPreview(
+            result.estimate
+              ? `Estimasi ${result.estimate} berdasarkan nomor terakhir ${result.latest}.`
+              : result.latest
+                ? `Nomor terakhir ${result.latest}.`
+                : 'Belum tersedia riwayat nomor.',
+          );
+      })
+      .catch(() => {
+        if (active) setPreview('Pratinjau nomor Accurate belum tersedia.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [editable, review.automatic, destination, voucher.companyId]);
   const retryable =
     !!checker &&
     canAccess('pvApprovals') &&
@@ -102,15 +195,16 @@ export function PurchaseReviewPanel({
   const activeLines = review.lines.filter((line) => line.kind === activeKind);
   const currency = currencyOf(voucher);
   const prefix = currencyPrefix(currency);
-  const description = customDescription
-    ? review.description
-    : purchaseDescription(
-        company?.name ?? '',
-        review.lines
-          .filter((line) => line.kind === 'item')
-          .map((line) => masters[line.rowId]?.name ?? line.description ?? ''),
-        vendor || voucher.vendor,
-      );
+  const description =
+    accountOnly || customDescription
+      ? review.description
+      : purchaseDescription(
+          company?.name ?? '',
+          review.lines
+            .filter((line) => line.kind === 'item')
+            .map((line) => masters[line.rowId]?.name ?? line.description ?? ''),
+          vendor || voucher.vendor,
+        );
   const currentKey = purchaseReviewKey({ ...review, description });
   const dirty = savedKey !== currentKey;
   useEffect(() => {
@@ -187,7 +281,13 @@ export function PurchaseReviewPanel({
   }
   function choose(master: PurchaseMaster) {
     if (!picker) return;
-    if (picker.kind === 'vendor') {
+    if (picker.payable === 'bank') {
+      setBank(master);
+      change('bankId', master.id);
+    } else if (picker.payable) {
+      setPayable(master);
+      change('payableId', master.id);
+    } else if (picker.kind === 'vendor') {
       change('vendorId', master.id);
       setVendor(master.name);
     } else if (picker.kind === 'payment-term') change('paymentTerm', master.name);
@@ -245,26 +345,64 @@ export function PurchaseReviewPanel({
   }
   return (
     <>
-      <Card aria-label="Pemeriksaan Faktur Pembelian Accurate">
+      <Card aria-label={`Pemeriksaan ${title} Accurate`}>
         <CardHeader className="flex-wrap gap-3">
           <div>
-            <CardTitle>Faktur Pembelian Accurate</CardTitle>
+            <CardTitle>{title} Accurate</CardTitle>
             <CardDescription>
-              Satu PV dicatat sebagai satu faktur. Checked by memeriksa pemasok, barang, dan akun
-              biaya sebelum dikirim.
+              {payment ? (
+                'Periksa kas/bank, penerima, dan alokasi pembayaran sebelum dikirim.'
+              ) : accountOnly ? (
+                'Periksa akun hutang dan alokasi beban sebelum dikirim.'
+              ) : (
+                <>
+                  Satu PV dicatat sebagai satu faktur. Checked by memeriksa pemasok, barang, dan
+                  akun biaya sebelum dikirim.
+                </>
+              )}
             </CardDescription>
           </div>
           <PurchaseSyncBadge sync={voucher.purchaseSync} />
         </CardHeader>
         <CardContent className="flex min-w-0 flex-col gap-6 [overflow-wrap:anywhere]">
+          {canEditLines && (
+            <Field>
+              <FieldLabel htmlFor="pv-target">Tujuan pencatatan Accurate</FieldLabel>
+              <SelectField
+                id="pv-target"
+                disabled={saving}
+                value={destination}
+                onValueChange={(v) =>
+                  switchDestination(v === 'expense' || v === 'payment' ? v : 'purchase')
+                }
+              >
+                <SelectFieldOption value="purchase">Faktur Pembelian</SelectFieldOption>
+                <SelectFieldOption value="expense">Pencatatan Beban</SelectFieldOption>
+                <SelectFieldOption value="payment">{moduleTitles.payment}</SelectFieldOption>
+              </SelectField>
+            </Field>
+          )}
+          {!!voucher.purchaseReview?.findings?.length && (
+            <Alert variant="info">
+              <AlertTitle>Catatan pemeriksaan tersimpan</AlertTitle>
+              <AlertDescription>
+                <ul>
+                  {voucher.purchaseReview.findings.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
           {!!issues.length && (
             <Alert
               variant="destructive"
               ref={validationSummary}
+              data-validation-summary=""
               tabIndex={-1}
-              aria-label="Data Faktur Pembelian belum lengkap"
+              aria-label={`Data ${title} belum lengkap`}
             >
-              <AlertTitle>Periksa data Faktur Pembelian</AlertTitle>
+              <AlertTitle>Periksa data {title}</AlertTitle>
               <AlertDescription className="block">
                 Lengkapi kolom yang ditandai sebelum menyimpan pemeriksaan.
                 <ul className="mb-0 mt-2 list-disc space-y-1 pl-5">
@@ -285,89 +423,170 @@ export function PurchaseReviewPanel({
           {voucher.purchaseSync?.status === 'synced' && (
             <Alert variant="success">
               <AlertDescription>
-                Faktur {voucher.purchaseSync.accurateNumber} sudah tercatat di Accurate. PV dapat
+                {title} {voucher.purchaseSync.accurateNumber} sudah tercatat di Accurate. PV dapat
                 diajukan dalam PV List.
               </AlertDescription>
             </Alert>
           )}
-          {editable && !voucher.purchaseReview && (
-            <Alert variant="info">
-              <AlertDescription>
-                Lengkapi pilihan master Accurate dan periksa kuantitas, satuan, harga serta diskon.
-                Data yang belum terbaca perlu dilengkapi sebelum menyimpan pemeriksaan.
-              </AlertDescription>
-            </Alert>
-          )}
+
           <FieldGroup className="grid gap-5 md:grid-cols-2">
-            <Field data-invalid={!!issueFor('vendorId')}>
-              <FieldLabel htmlFor="purchase-vendor">Pemasok Accurate</FieldLabel>
-              <PurchaseMasterButton
-                id="purchase-vendor"
-                name={vendor}
-                placeholder="Pilih pemasok"
-                aria-label="Pilih pemasok Accurate"
-                {...validationProps('vendorId')}
-                disabled={!editable || saving}
-                onClick={() => setPicker({ kind: 'vendor' })}
-              />
-              <FieldDescription>Vendor pada invoice: {voucher.vendor}</FieldDescription>
-              {fieldError('vendorId')}
-            </Field>
+            {payment ? (
+              <Field data-invalid={!!issueFor('bankId')}>
+                <FieldLabel htmlFor="pv-bank">Kas/Bank</FieldLabel>
+                <PurchaseMasterButton
+                  id="pv-bank"
+                  code={bank?.code}
+                  name={bank?.name ?? ''}
+                  placeholder="Pilih akun kas/bank"
+                  {...validationProps('bankId')}
+                  disabled={!editable || saving}
+                  onClick={() => setPicker({ kind: 'glaccount', payable: 'bank' })}
+                />
+                {fieldError('bankId')}
+              </Field>
+            ) : accountOnly ? (
+              <Field data-invalid={!!issueFor('payableId')}>
+                <FieldLabel htmlFor="pv-payable">Hutang Beban</FieldLabel>
+                <PurchaseMasterButton
+                  id="pv-payable"
+                  code={payable?.code}
+                  name={payable?.name ?? ''}
+                  placeholder="Pilih akun liabilitas jangka pendek"
+                  {...validationProps('payableId')}
+                  disabled={!editable || saving}
+                  onClick={() => setPicker({ kind: 'glaccount', payable: true })}
+                />
+                {fieldError('payableId')}
+              </Field>
+            ) : (
+              <Field data-invalid={!!issueFor('vendorId')}>
+                <FieldLabel htmlFor="purchase-vendor">Pemasok Accurate</FieldLabel>
+                <PurchaseMasterButton
+                  id="purchase-vendor"
+                  name={vendor}
+                  placeholder="Pilih pemasok"
+                  aria-label="Pilih pemasok Accurate"
+                  {...validationProps('vendorId')}
+                  disabled={!editable || saving}
+                  onClick={() => setPicker({ kind: 'vendor' })}
+                />
+                <FieldDescription>Vendor pada invoice: {voucher.vendor}</FieldDescription>
+                {fieldError('vendorId')}
+              </Field>
+            )}
             <Field data-invalid={!!issueFor('formNumber')}>
-              <FieldLabel htmlFor="purchase-number">No. Form</FieldLabel>
-              <Input
-                id="purchase-number"
-                aria-required
-                {...validationProps('formNumber')}
-                value={review.formNumber}
-                maxLength={160}
+              <FieldLabel htmlFor="purchase-number">
+                {payment ? 'No. Pembayaran' : accountOnly ? 'No. Beban' : 'No. Form'}
+              </FieldLabel>
+              <InputModeSwitch
+                wide
+                current={review.automatic ? 'Otomatis' : 'Manual'}
+                alternative={review.automatic ? 'Manual' : 'Otomatis'}
+                triggerLabel={`Penomoran Accurate: ${review.automatic ? 'Otomatis' : 'Manual'}`}
+                groupLabel="Pilihan penomoran Accurate"
+                optionLabel={review.automatic ? 'Manual' : 'Otomatis dari Accurate'}
                 disabled={!editable || saving}
-                onChange={(event) => change('formNumber', event.target.value)}
-              />
-              <FieldDescription>
-                Wajib diisi manual oleh Admin pengaju atau Checked by.
+                onSwitch={() => change('automatic', !review.automatic)}
+              >
+                {(trigger) => (
+                  <InputGroup>
+                    <InputGroupInput
+                      id="purchase-number"
+                      aria-required={!review.automatic}
+                      {...validationProps('formNumber')}
+                      value={
+                        review.automatic
+                          ? (voucher.purchaseSync?.accurateNumber ?? '')
+                          : review.formNumber
+                      }
+                      placeholder={review.automatic ? 'Dari Accurate' : undefined}
+                      readOnly={review.automatic}
+                      maxLength={160}
+                      disabled={!editable || saving}
+                      onChange={(event) => change('formNumber', event.target.value)}
+                    />
+                    {editable && <InputGroupAddon align="inline-end">{trigger}</InputGroupAddon>}
+                  </InputGroup>
+                )}
+              </InputModeSwitch>
+              <FieldDescription aria-live="polite">
+                {review.automatic
+                  ? editable
+                    ? preview
+                    : 'Otomatis dari Accurate'
+                  : 'Isi nomor sesuai penomoran perusahaan.'}
               </FieldDescription>
               {fieldError('formNumber')}
             </Field>
             <Field data-invalid={!!issueFor('date')}>
-              <FieldLabel htmlFor="purchase-date">Tanggal invoice</FieldLabel>
-              <Input
+              <FieldLabel htmlFor="purchase-date">
+                {payment ? 'Tanggal pembayaran' : accountOnly ? 'Tanggal beban' : 'Tanggal invoice'}
+              </FieldLabel>
+              <DatePicker
                 id="purchase-date"
-                type="date"
                 aria-required
                 {...validationProps('date')}
                 value={review.date}
                 disabled={!editable || saving || voucher.status !== 'checker'}
-                onChange={(event) => change('date', event.target.value)}
+                onChange={(value) => change('date', value)}
               />
               {fieldError('date')}
             </Field>
-            <Field data-invalid={!!issueFor('invoiceNumber')}>
-              <FieldLabel htmlFor="purchase-bill">No. Faktur pemasok</FieldLabel>
-              <Input
-                id="purchase-bill"
-                aria-required
-                {...validationProps('invoiceNumber')}
-                value={review.invoiceNumber}
-                maxLength={160}
-                disabled={!editable || saving || voucher.status !== 'checker'}
-                onChange={(event) => change('invoiceNumber', event.target.value)}
-              />
-              {fieldError('invoiceNumber')}
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="purchase-term">Syarat pembayaran</FieldLabel>
-              <PurchaseMasterButton
-                id="purchase-term"
-                name={review.paymentTerm}
-                placeholder="Pilih syarat pembayaran"
-                aria-label="Pilih syarat pembayaran Accurate"
-                {...validationProps('paymentTerm')}
-                disabled={!editable || saving}
-                onClick={() => setPicker({ kind: 'payment-term' })}
-              />
-              {fieldError('paymentTerm')}
-            </Field>
+            {payment ? (
+              <Field data-invalid={!!issueFor('payee')}>
+                <FieldLabel htmlFor="pv-payee">Penerima pembayaran</FieldLabel>
+                <Input
+                  id="pv-payee"
+                  value={review.payee ?? ''}
+                  maxLength={255}
+                  {...validationProps('payee')}
+                  disabled={!editable || saving}
+                  onChange={(e) => change('payee', e.target.value)}
+                />
+                {fieldError('payee')}
+              </Field>
+            ) : accountOnly ? (
+              <Field>
+                <FieldLabel htmlFor="pv-due">Jatuh tempo</FieldLabel>
+                <DatePicker
+                  id="pv-due"
+                  value={review.dueDate ?? ''}
+                  disabled={!editable || saving}
+                  {...validationProps('dueDate')}
+                  onChange={(value) => change('dueDate', value)}
+                />
+                {fieldError('dueDate')}
+              </Field>
+            ) : (
+              <>
+                <Field data-invalid={!!issueFor('invoiceNumber')}>
+                  <FieldLabel htmlFor="purchase-bill">No. Faktur pemasok</FieldLabel>
+                  <Input
+                    id="purchase-bill"
+                    aria-required
+                    {...validationProps('invoiceNumber')}
+                    value={review.invoiceNumber}
+                    maxLength={160}
+                    disabled={!editable || saving || voucher.status !== 'checker'}
+                    onChange={(event) => change('invoiceNumber', event.target.value)}
+                  />
+                  {fieldError('invoiceNumber')}
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="purchase-term">Syarat pembayaran</FieldLabel>
+                  <PurchaseMasterButton
+                    id="purchase-term"
+                    name={review.paymentTerm}
+                    placeholder="Pilih syarat pembayaran"
+                    aria-label="Pilih syarat pembayaran Accurate"
+                    {...validationProps('paymentTerm')}
+                    disabled={!editable || saving}
+                    onClick={() => setPicker({ kind: 'payment-term' })}
+                  />
+                  {fieldError('paymentTerm')}
+                </Field>
+              </>
+            )}
             <Field>
               <FieldLabel>Cabang dan mata uang</FieldLabel>
               <p className="m-0 text-sm">
@@ -413,24 +632,30 @@ export function PurchaseReviewPanel({
             onValueChange={(value) => setActiveKind(value === 'expense' ? 'expense' : 'item')}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <TabsList
-                variant="pill"
-                aria-label="Rincian faktur pembelian"
-                className="w-full max-w-full justify-start overflow-x-auto [--hover-radius:--spacing(5)] group-data-horizontal/tabs:h-10 @lg:w-fit"
-              >
-                {(['item', 'expense'] as const).map((kind) => (
-                  <TabsTrigger
-                    key={kind}
-                    value={kind}
-                    className="flex-auto group-data-[variant=pill]/tabs-list:px-4 @max-[19rem]:group-data-[variant=pill]/tabs-list:gap-1 @max-[19rem]:group-data-[variant=pill]/tabs-list:px-1 @max-[19rem]:group-data-[variant=pill]/tabs-list:text-xs"
-                  >
-                    {kind === 'item' ? 'Barang & Jasa' : 'Biaya Lainnya'}
-                    <TabsCount>
-                      {review.lines.filter((line) => line.kind === kind).length}
-                    </TabsCount>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
+              {accountOnly ? (
+                <strong>
+                  {payment ? 'Rincian Pembayaran' : 'Rincian Beban'} ({activeLines.length})
+                </strong>
+              ) : (
+                <TabsList
+                  variant="pill"
+                  aria-label="Rincian faktur pembelian"
+                  className="w-full max-w-full justify-start overflow-x-auto [--hover-radius:--spacing(5)] group-data-horizontal/tabs:h-10 @lg:w-fit"
+                >
+                  {(['item', 'expense'] as const).map((kind) => (
+                    <TabsTrigger
+                      key={kind}
+                      value={kind}
+                      className="flex-auto group-data-[variant=pill]/tabs-list:px-4 @max-[19rem]:group-data-[variant=pill]/tabs-list:gap-1 @max-[19rem]:group-data-[variant=pill]/tabs-list:px-1 @max-[19rem]:group-data-[variant=pill]/tabs-list:text-xs"
+                    >
+                      {kind === 'item' ? 'Barang & Jasa' : 'Biaya Lainnya'}
+                      <TabsCount>
+                        {review.lines.filter((line) => line.kind === kind).length}
+                      </TabsCount>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              )}
               {canEditLines && (
                 <Button
                   type="button"
@@ -440,7 +665,11 @@ export function PurchaseReviewPanel({
                   onClick={() => setPicker({ kind: activeKind === 'item' ? 'item' : 'glaccount' })}
                 >
                   <Plus data-icon="inline-start" />
-                  {activeKind === 'item' ? 'Tambah barang/jasa' : 'Tambah biaya'}
+                  {payment
+                    ? 'Tambah akun'
+                    : activeKind === 'item'
+                      ? 'Tambah barang/jasa'
+                      : 'Tambah biaya'}
                 </Button>
               )}
             </div>
@@ -449,13 +678,19 @@ export function PurchaseReviewPanel({
                 {activeLines.length ? (
                   <ol
                     aria-label={
-                      kind === 'item' ? 'Barang Faktur Pembelian' : 'Biaya Faktur Pembelian'
+                      payment
+                        ? 'Rincian Pembayaran'
+                        : kind === 'item'
+                          ? 'Barang Faktur Pembelian'
+                          : 'Biaya Faktur Pembelian'
                     }
                     className="m-0 grid list-none grid-cols-1 gap-4 p-0"
                   >
                     {activeLines.map((line, index) => (
                       <PurchaseReviewLine
                         key={line.rowId}
+                        expenseOnly={accountOnly}
+                        payment={payment}
                         number={index + 1}
                         line={line}
                         master={masters[line.rowId]}
@@ -487,7 +722,7 @@ export function PurchaseReviewPanel({
           </Tabs>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <div className="text-sm text-muted-foreground">
-              <span>Total Faktur Pembelian</span>
+              <span>Total {title}</span>
               {canEditLines && (
                 <p className="mb-0 mt-1 text-xs">
                   Rincian dan total PV ikut diperbarui saat pemeriksaan disimpan.
@@ -501,7 +736,12 @@ export function PurchaseReviewPanel({
         </CardContent>
         <CardFooter className="flex flex-wrap justify-end gap-3">
           {editable && (
-            <Button type="button" disabled={saving || !dirty} onClick={() => void save()}>
+            <Button
+              type="button"
+              disabled={saving || !dirty}
+              data-pv-save=""
+              onClick={() => void save()}
+            >
               <Save data-icon="inline-start" />
               Simpan pemeriksaan
             </Button>
@@ -511,6 +751,7 @@ export function PurchaseReviewPanel({
               type="button"
               variant="outline"
               disabled={saving || dirty || !voucher.purchaseReview}
+              data-pv-retry=""
               onClick={() => void retry()}
             >
               <RefreshCw data-icon="inline-start" />
@@ -525,13 +766,18 @@ export function PurchaseReviewPanel({
         <PurchaseMasterPicker
           key={`${picker.kind}:${picker.rowId ?? ''}`}
           companyId={voucher.companyId}
+          payable={picker.payable}
           kind={picker.kind}
           selectedValue={
-            picker.kind === 'vendor'
-              ? review.vendorId
-              : picker.kind === 'payment-term'
-                ? review.paymentTerm
-                : picker.rowId && masters[picker.rowId]?.id
+            picker.payable === 'bank'
+              ? review.bankId
+              : picker.payable
+                ? review.payableId
+                : picker.kind === 'vendor'
+                  ? review.vendorId
+                  : picker.kind === 'payment-term'
+                    ? review.paymentTerm
+                    : picker.rowId && masters[picker.rowId]?.id
           }
           lineDescription={review.lines.find((line) => line.rowId === picker.rowId)?.description}
           initialSearch={

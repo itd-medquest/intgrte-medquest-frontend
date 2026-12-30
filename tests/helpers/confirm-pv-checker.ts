@@ -11,7 +11,7 @@ export async function confirmPVChecker(page: Page) {
   });
   if (!(await confirmation.count())) return;
   if (await confirmation.isDisabled()) {
-    await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
+    await page.getByRole('tab', { name: 'Module Accurate', exact: true }).click();
     const form = page.getByLabel('No. Form', { exact: true });
     if (!(await form.inputValue())) await form.fill('FORM-UI-' + Date.now());
     await page.getByRole('button', { name: 'Pilih pemasok Accurate', exact: true }).click();

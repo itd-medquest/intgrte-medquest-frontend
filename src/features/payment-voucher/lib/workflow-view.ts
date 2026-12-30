@@ -1,5 +1,9 @@
 import { pvMoney, currencyOf, totalsLabel } from './currency';
 import type { Person, Voucher, PVState, PVList, Approval } from '../types';
+export function voucherTitle(voucher: Voucher) {
+  return voucher.purchaseHeader?.formNumber.trim() || 'Payment Voucher';
+}
+
 export function isApprovalAssignedTo(approval: Approval, personId: string) {
   return approval.status === 'pending'
     ? (approval.eligibleApprovers?.some((person) => person.personId === personId) ??

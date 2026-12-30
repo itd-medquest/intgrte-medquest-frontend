@@ -1,43 +1,55 @@
-'use client';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ArrowUpRight, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/cn';
-import { ArrowUpRight, Check, CircleAlert, Clock3, FileCheck2, Hourglass } from 'lucide-react';
+
 export function StatCard({
-  label,
-  value,
-  hint,
-  kind,
+  title,
+  icon: Icon,
+  tone = 'default',
+  onOpen,
+  children,
+  className,
 }: {
-  label: string;
-  value: number;
-  hint: string;
-  kind: 'total' | 'synced' | 'processing' | 'failed' | 'pending';
+  title: string;
+  icon: LucideIcon;
+  tone?: 'brand' | 'default' | 'highlight';
+  onOpen: () => void;
+  children: ReactNode;
+  className?: string;
 }) {
-  const Icon = { total: FileCheck2, synced: Check, processing: Clock3, failed: CircleAlert, pending: Hourglass }[kind];
   return (
     <Card
-      tone={kind === 'total' ? 'brand' : kind === 'failed' ? 'highlight' : 'default'}
-      className={cn('stat-card min-w-0', kind)}
+      tone={tone}
+      className={cn(
+        'relative min-w-0 gap-4 p-5 mobile:p-4 motion-safe:transition-shadow hover:shadow-lg focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
+        className,
+      )}
     >
-      <CardHeader className="stat-top items-start gap-2 pb-0 mobile:px-4 mobile:pt-4">
-        <CardTitle className="min-w-0">{label}</CardTitle>
-        <span className="stat-icon flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground group-data-[tone=brand]/card:bg-highlight group-data-[tone=brand]/card:text-highlight-foreground mobile:size-7 max-[360px]:hidden">
-          <Icon size={16} aria-hidden="true" />
+      <div className="flex items-center gap-3">
+        <span
+          className={cn(
+            'grid size-9 shrink-0 place-items-center rounded-full',
+            tone === 'brand'
+              ? 'bg-highlight text-highlight-foreground'
+              : 'bg-primary text-primary-foreground',
+          )}
+        >
+          <Icon size={18} aria-hidden />
         </span>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col items-end gap-4 pt-6 pb-5 mobile:gap-3 mobile:px-4 mobile:pt-4 mobile:pb-4">
-        <strong className="font-display text-[48px] leading-none font-medium tracking-[-2px] tabular-nums mobile:text-[38px]">
-          {value.toLocaleString('id-ID')}
-        </strong>
-        <div className="flex w-full items-end justify-between gap-2">
-          <CardDescription className="text-pretty">{hint}</CardDescription>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="flex flex-1 cursor-pointer items-center justify-between gap-2 text-left text-inherit text-sm font-semibold after:absolute after:inset-0 focus-visible:outline-none"
+        >
+          {title}
           <ArrowUpRight
-            className="text-muted-foreground group-data-[tone=brand]/card:text-primary-foreground/85 group-data-[tone=highlight]/card:text-highlight-foreground/80"
-            size={16}
-            aria-hidden="true"
+            aria-hidden
+            className="size-4 shrink-0 motion-safe:transition-transform group-hover/card:translate-x-0.5 group-hover/card:-translate-y-0.5"
           />
-        </div>
-      </CardContent>
+        </button>
+      </div>
+      {children}
     </Card>
   );
 }

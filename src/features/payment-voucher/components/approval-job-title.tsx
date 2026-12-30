@@ -1,4 +1,5 @@
 'use client';
+import { PVHelp } from './pv-help';
 import { useId, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -57,7 +58,10 @@ export function ApprovalJobTitle({
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Ubah jabatan penandatangan</DialogTitle>
+              <div className="flex items-center gap-1 pr-6">
+                <DialogTitle>Ubah jabatan penandatangan</DialogTitle>
+                <PVHelp guide="job" />
+              </div>
               <DialogDescription>{label}</DialogDescription>
             </DialogHeader>
             <form

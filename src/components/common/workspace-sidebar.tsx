@@ -96,8 +96,8 @@ export function WorkspaceSidebar({
     >
       <div
         className={cn(
-          'relative mb-6 flex h-12 shrink-0 items-center px-3',
-          collapsed && 'min-[761px]:justify-center min-[761px]:px-0',
+          'relative mb-6 flex h-12 shrink-0 items-center justify-center px-3',
+          collapsed && 'min-[761px]:px-0',
         )}
       >
         <Link
@@ -129,7 +129,7 @@ export function WorkspaceSidebar({
         <Button
           variant="ghost"
           size="icon"
-          className="ml-auto hidden mobile:inline-flex"
+          className="absolute right-0 hidden mobile:inline-flex"
           aria-label="Tutup navigasi"
           onClick={onCloseMobile}
         >

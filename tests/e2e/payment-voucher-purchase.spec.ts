@@ -72,7 +72,7 @@ test('Accurate pagination only advances to a page with new choices', async ({ pa
     return route.fulfill({ json: { items, databaseId: 'database-1' } });
   });
   await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
-  await page.getByRole('tab', { name: 'Faktur Pembelian' }).click();
+  await page.getByRole('tab', { name: 'Module Accurate' }).click();
   await page.getByRole('button', { name: 'Pilih syarat pembayaran Accurate', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Pilih Syarat pembayaran Accurate' });
   const next = dialog.getByRole('button', { name: 'Berikutnya' });
@@ -115,15 +115,16 @@ for (const mobile of [false, true])
       mobile ? 'dark' : 'light',
     );
     await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
-    await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
-    const purchase = page.getByRole('tabpanel', { name: 'Faktur Pembelian', exact: true });
+    await page.getByRole('tab', { name: 'Module Accurate', exact: true }).click();
+    const purchase = page.getByRole('tabpanel', { name: 'Module Accurate', exact: true });
     await expect(purchase).toContainText('PT Narwastu Indah Sejahtera / Rp');
     for (const label of ['Harga Barang A', 'Diskon Barang A']) {
       await expect(purchase.getByLabel(label, { exact: true }).locator('..')).toHaveText('Rp');
     }
     await pick(page, 'Pilih pemasok Accurate', 'Pilih Pemasok Accurate', 'PT Vendor Accurate');
     await page.getByLabel('No. Form', { exact: true }).fill('147/PV-NIS/VIII/2026');
-    await page.getByLabel('Tanggal invoice', { exact: true }).fill('2026-12-16');
+    await page.getByLabel('Tanggal invoice', { exact: true }).click();
+    await page.locator('button[data-day="16/12/2026"]').click();
     await page.getByLabel('No. Faktur pemasok', { exact: true }).fill('INV-001-CORRECTED');
     await pick(
       page,
@@ -171,10 +172,10 @@ for (const mobile of [false, true])
     const signatures = JSON.stringify(current.approvals);
     await page.goto('/easyrecap/payment-voucher/approval');
     await page.getByRole('button', { name: 'Periksa Accurate', exact: true }).click();
-    await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
+    await page.getByRole('tab', { name: 'Module Accurate', exact: true }).click();
     await expect(page.getByLabel('Tanggal invoice', { exact: true })).toBeDisabled();
     await expect(
-      page.getByRole('tabpanel', { name: 'Faktur Pembelian', exact: true }).getByRole('alert'),
+      page.getByRole('tabpanel', { name: 'Module Accurate', exact: true }).getByRole('alert'),
     ).toContainText('Koneksi Accurate');
     await page.screenshot({
       path: `tmp/pv-purchase-review-${mobile ? 'mobile-dark' : 'desktop'}.png`,
@@ -199,7 +200,8 @@ test('missing purchase fields have clear inline errors; expenses need no quantit
   voucher.purchaseHeader!.formNumber = '';
   f.state.vouchers = [voucher];
   await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
-  await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
+  await expect(page.locator('h1')).toHaveText('Payment Voucher');
+  await page.getByRole('tab', { name: 'Module Accurate', exact: true }).click();
   await page.getByRole('button', { name: 'Simpan pemeriksaan', exact: true }).click();
   const summary = page.getByRole('alert', { name: 'Data Faktur Pembelian belum lengkap' });
   await expect(summary).toContainText('Isi No. Form Faktur Pembelian.');
@@ -270,7 +272,7 @@ for (const mobile of [false, true])
     });
     await expect(approve).toBeDisabled();
     await expect(confirmation).toBeDisabled();
-    await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
+    await page.getByRole('tab', { name: 'Module Accurate', exact: true }).click();
     await pick(page, 'Pilih pemasok Accurate', 'Pilih Pemasok Accurate', 'PT Vendor Accurate');
     await page.getByRole('button', { name: 'Hapus Barang A', exact: true }).click();
     await page.getByRole('button', { name: 'Tambah barang/jasa', exact: true }).click();
@@ -314,7 +316,7 @@ for (const mobile of [false, true])
     await expect(
       page.getByRole('tabpanel', { name: 'Payment Voucher', exact: true }),
     ).toContainText(/570\.000/);
-    await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
+    await page.getByRole('tab', { name: 'Module Accurate', exact: true }).click();
     await page.screenshot({
       path: `tmp/pv-editable-purchase-${mobile ? 'mobile' : 'desktop'}.png`,
     });
@@ -341,7 +343,7 @@ test('Checked by can select Accurate service items with no unit', async ({ page 
   const f = await paymentVoucherAPI(page);
   f.state.vouchers = [pv()];
   await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
-  await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
+  await page.getByRole('tab', { name: 'Module Accurate', exact: true }).click();
   await pick(page, 'Pilih barang untuk Barang A', 'Pilih Barang & Jasa Accurate', 'Jasa Accurate');
   await expect(page.getByLabel('Kuantitas Barang A', { exact: true })).toHaveValue('1');
   await page.getByLabel('Kuantitas Barang A', { exact: true }).fill('3');
@@ -365,6 +367,7 @@ test('voucher tabs follow the outer corners and fit on mobile', async ({ page })
   const f = await paymentVoucherAPI(page);
   f.state.vouchers = [{ ...pv(), number: 'PV/PT-MYLAB-PRIMA-INOVATIF/2026/0002' }];
   await page.goto('/easyrecap/payment-voucher/pengajuan?id=pv-purchase');
+  await expect(page.locator('h1')).toHaveText('FORM-001');
   const tabs = page.getByRole('tablist', { name: 'Dokumen Payment Voucher' });
   const invoice = tabs.getByRole('tab', { name: 'Invoice sumber' });
   for (const width of [1470, 1280, 390, 320]) {
@@ -415,7 +418,7 @@ test('voucher tabs follow the outer corners and fit on mobile', async ({ page })
   ]);
   await invoice.focus();
   await page.keyboard.press('ArrowRight');
-  await expect(tabs.getByRole('tab', { name: 'Faktur Pembelian' })).toHaveAttribute(
+  await expect(tabs.getByRole('tab', { name: 'Module Accurate' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
@@ -446,7 +449,7 @@ test('long purchase lines and Accurate choices stay readable across panel widths
   );
   await page.setViewportSize({ width: 1470, height: 810 });
   await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
-  await page.getByRole('tab', { name: 'Faktur Pembelian', exact: true }).click();
+  await page.getByRole('tab', { name: 'Module Accurate', exact: true }).click();
   const lines = page.getByRole('list', { name: 'Barang Faktur Pembelian' });
   const dialog = page.getByRole('dialog', { name: 'Pilih Barang & Jasa Accurate' });
   await page.getByRole('button', { name: 'Tambah barang/jasa' }).click();
@@ -573,8 +576,9 @@ test('OCR upload rejects different invoice numbers and accepts repeated numbers 
   await expect(dialog.getByLabel('Description Recorded baris 2', { exact: true })).toHaveValue(
     'Pembelian alat 2',
   );
-  await dialog.getByLabel('No. Form Faktur Pembelian', { exact: true }).fill('FORM-MANUAL');
+  await dialog.getByLabel('No. Faktur / No. Form', { exact: true }).fill('FORM-MANUAL');
   await dialog.getByRole('button', { name: 'Simpan draft', exact: true }).click();
+  await expect(dialog).toBeHidden();
   expect(f.commands[0].body.purchaseHeader).toMatchObject({
     formNumber: 'FORM-MANUAL',
     invoiceNumber: 'INV-1',
@@ -640,4 +644,111 @@ test('final checker can return an unmapped purchase to the requester without edi
   expect(f.commands[0].body).toMatchObject({ role: 'checker', returned: true, reviewed: false });
   expect(voucher.status).toBe('returned');
   expect(voucher.purchaseSync).toBeUndefined();
+});
+
+test('Checked by switches to expense and checks an automatic number without losing the purchase draft', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.vouchers = [pv()];
+  await page.route('**/api/payment-vouchers/purchase-masters?**kind=expense-number', (route) =>
+    route.fulfill({ json: { latest: 'ER-007', estimate: 'ER-008' } }),
+  );
+  await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
+  await page.getByRole('tab', { name: 'Module Accurate' }).click();
+  await page.locator('#pv-target').click();
+  await page.getByRole('option', { name: 'Pencatatan Beban' }).click();
+  await expect(page.locator('#pv-due')).toHaveText('30 Des 2026');
+  await expect(page.locator('#purchase-vendor')).toHaveCount(0);
+  await page.getByLabel('Penomoran Accurate: Manual', { exact: true }).click();
+  await page.getByRole('button', { name: 'Otomatis dari Accurate' }).click();
+  await expect(page.getByText(/Estimasi ER-008/)).toBeVisible();
+  await page.locator('#pv-target').click();
+  await page.getByRole('option', { name: 'Faktur Pembelian' }).click();
+  await expect(page.locator('#purchase-number')).toHaveValue('FORM-001');
+});
+
+test('payment uses a separate bank picker and preserves the static Accurate tab', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.vouchers = [pv()];
+  await page.route('**/api/payment-vouchers/purchase-masters?**payable=bank**', (route) =>
+    route.fulfill({ json: { items: [{ id: '32', code: '110001', name: 'Kas Operasional' }] } }),
+  );
+  await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
+  const tab = page.getByRole('tab', { name: 'Module Accurate' });
+  await tab.click();
+  const choose = async (name: string) => {
+    await page.locator('#pv-target').click();
+    await page.getByRole('option', { name, exact: true }).click();
+  };
+  await choose('Kas & Bank - Pembayaran');
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#pv-due, #purchase-vendor, #pv-payable')).toHaveCount(0);
+  await page.locator('#pv-payee').fill('Staff');
+  await page.locator('#pv-bank').click();
+  await page
+    .getByText(/Kas Operasional/)
+    .first()
+    .click();
+  await expect(page.locator('#pv-bank')).toContainText('Kas Operasional');
+  await choose('Pencatatan Beban');
+  await expect(page.locator('#pv-payable')).not.toContainText('Kas Operasional');
+  await choose('Kas & Bank - Pembayaran');
+  await expect(page.locator('#pv-payee')).toHaveValue('Staff');
+  await choose('Faktur Pembelian');
+  await expect(page.locator('#purchase-number')).toHaveValue('FORM-001');
+  await choose('Kas & Bank - Pembayaran');
+  await page.locator('#purchase-number').fill('PAY-001');
+  await pick(page, 'Pilih akun untuk Barang A', 'Pilih Akun perkiraan Accurate', 'Input VAT NIS');
+  await pick(page, 'Pilih akun untuk PPN', 'Pilih Akun perkiraan Accurate', 'Input VAT NIS');
+  await pick(page, 'Pilih akun untuk PPH 23', 'Pilih Akun perkiraan Accurate', 'PPh 23');
+  await page.getByRole('button', { name: 'Simpan pemeriksaan', exact: true }).click();
+  await expect
+    .poll(() => f.commands.at(-1)?.body.review)
+    .toMatchObject({
+      destination: 'payment',
+      bankId: '32',
+      payee: 'Staff',
+      formNumber: 'PAY-001',
+    });
+});
+test('NIS purchase only shows the invoice date without custom fields', async ({ page }) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.companies[0].name = 'PT Narwastu Indah Sejahtera';
+  f.state.vouchers = [pv()];
+  await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
+  await page.getByRole('tab', { name: 'Module Accurate' }).click();
+  await expect(page.getByText('Info Tambahan Accurate')).toHaveCount(0);
+  await expect(page.locator('#pv-numeric-1, #pv-date-1')).toHaveCount(0);
+  await page.locator('#purchase-date').click();
+  await page.locator('button[data-day="28/12/2026"]').click();
+  await expect(page.locator('#purchase-date')).toHaveText('28 Des 2026');
+  await page.getByLabel('Penomoran Accurate: Manual').click();
+  await page.getByRole('button', { name: 'Otomatis dari Accurate' }).click();
+  await expect(page.locator('#purchase-number')).not.toBeEditable();
+  await page.getByLabel('Penomoran Accurate: Otomatis').click();
+  await page.getByRole('button', { name: 'Manual', exact: true }).click();
+  await expect(page.locator('#purchase-number')).toHaveValue('FORM-001');
+});
+
+test('guided Accurate review reflects the open tab and shows search examples', async ({ page }) => {
+  const f = await paymentVoucherAPI(page);
+  f.state.vouchers = [pv()];
+  await page.goto('/easyrecap/payment-voucher/approval?id=pv-purchase');
+  await page.getByRole('tab', { name: 'Module Accurate' }).click();
+  await page.getByRole('button', { name: 'Panduan halaman' }).click();
+  const guide = page.locator('dialog[open]');
+  await expect(guide).toContainText('Periksa setiap tab');
+  await guide.getByRole('button', { name: 'Lanjut' }).click();
+  await expect(guide).toContainText('Tujuan pencatatan');
+  await guide.getByRole('button', { name: 'Lewati' }).click();
+  await page.getByRole('button', { name: 'Pilih syarat pembayaran Accurate', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Pilih Syarat pembayaran Accurate' });
+  await picker.getByRole('button', { name: 'Panduan halaman' }).click();
+  await expect(guide).toContainText('Contoh: net 30');
+  await guide.getByRole('button', { name: 'Lewati' }).click();
+  await expect(picker).toBeVisible();
+  expect(f.commands).toHaveLength(0);
 });

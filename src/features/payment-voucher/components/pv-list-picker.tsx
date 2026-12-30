@@ -1,4 +1,5 @@
 'use client';
+import { PVHelp } from './pv-help';
 import { useState } from 'react';
 import { Modal } from '@/components/ui';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ export function PVListPicker({
   const [error, setError] = useState('');
   return (
     <Modal
+      titleAction={<PVHelp guide="picker" />}
       title={`Tambah PV ke ${bank}`}
       onClose={onClose}
       className="flex max-h-[90dvh] w-[min(1200px,calc(100vw-2rem))] flex-col overflow-hidden"
@@ -63,7 +65,12 @@ export function PVListPicker({
           <Button type="button" variant="outline" onClick={onClose}>
             Batal
           </Button>
-          <Button type="button" disabled={!selected.length} onClick={() => onSave(selected)}>
+          <Button
+            type="button"
+            disabled={!selected.length}
+            data-pv-add=""
+            onClick={() => onSave(selected)}
+          >
             Simpan
           </Button>
         </div>

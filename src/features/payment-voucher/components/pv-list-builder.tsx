@@ -1,4 +1,5 @@
 'use client';
+import { PVHelp } from './pv-help';
 import { useRef, useState } from 'react';
 import { Send } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -83,6 +84,7 @@ export function ListBuilder({
   };
   return (
     <Modal
+      titleAction={<PVHelp guide="builder" />}
       title={previous ? 'Revisi PV List' : 'Buat PV List'}
       onClose={onClose}
       className={styles.review}
@@ -285,6 +287,7 @@ export function ListBuilder({
       )}
       {codeGate.profile && (
         <EmployeeCodeModal
+          titleAction={<PVHelp guide="code" />}
           profile={codeGate.profile}
           onClose={codeGate.dismiss}
           onSaved={codeGate.resume}
