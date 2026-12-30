@@ -208,7 +208,7 @@ for (const mobile of [false, true]) {
     await expect(
       page.locator('#workspace-sidebar').getByRole('button', { name: 'Akun Saya' }),
     ).toHaveCount(0);
-    await page.getByRole('button', { name: 'Faktur Penjualan', exact: true }).click();
+    await page.locator('.heading-actions').getByRole('button', { name: 'Faktur Penjualan', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Faktur Penjualan.' })).toBeVisible();
     await expect(
       page.getByText('Pantau invoice, lanjutkan review draft, atau mulai upload baru.', {
@@ -233,7 +233,7 @@ for (const mobile of [false, true]) {
     await expect(page.getByRole('alert', { name: 'Mode pengiriman Accurate' })).toHaveCount(0);
     if (mobile) await page.getByRole('button', { name: 'Buka navigasi' }).click();
     await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
-    await page.getByRole('button', { name: 'Penerimaan Penjualan', exact: true }).click();
+    await page.locator('.heading-actions').getByRole('button', { name: 'Penerimaan Penjualan', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Penerimaan Penjualan.' })).toBeVisible();
     if (mobile) await page.getByRole('button', { name: 'Buka navigasi' }).click();
     await page.getByRole('link', { name: 'Settings', exact: true }).click();

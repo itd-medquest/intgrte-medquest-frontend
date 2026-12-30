@@ -589,3 +589,64 @@ test('mobile summary keeps mixed currencies separate and status filters usable',
   await summary.getByRole('button', { name: 'Filter Nilai pengajuan' }).click();
   await expect(page.locator('#pv-document-list tbody tr')).toHaveCount(2);
 });
+
+test('dark mobile cards keep actions clear of totals and the creation icons visible', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('intgrte-theme', 'dark'));
+  const f = await paymentVoucherAPI(page);
+  f.state.vouchers = [
+    voucher('done', { status: 'ready', payment: { status: 'done' }, total: 40098123 }),
+    voucher('draft', { status: 'draft', total: 123456789012 }),
+  ];
+  await page.goto('/easyrecap/payment-voucher/pengajuan');
+  const sidebar = page.locator('#workspace-sidebar');
+  const centered = () =>
+    sidebar.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const logo = el.querySelector('[aria-label="intgrte beranda"]')!.getBoundingClientRect();
+      return Math.abs(logo.left + logo.width / 2 - box.left - box.width / 2);
+    });
+  await expect.poll(centered).toBeLessThan(2);
+  await page.getByLabel('Ciutkan sidebar').click();
+  await expect.poll(centered).toBeLessThan(2);
+  for (const width of [390, 320, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const cards = page.locator('#pv-document-list tbody tr');
+    await expect(cards).toHaveCount(2);
+    for (const card of await cards.all()) {
+      await expect(card.getByRole('button')).toHaveCount(2);
+      await expect
+        .poll(() =>
+          card.evaluate((el) => {
+            const amount = el.querySelector('td:nth-child(3)')!;
+            const rect = amount.getBoundingClientRect();
+            return (
+              amount.scrollWidth <= amount.clientWidth + 1 &&
+              [...el.querySelectorAll('button')].every((btn) => {
+                const action = btn.getBoundingClientRect();
+                return (
+                  action.right <= el.getBoundingClientRect().right &&
+                  (action.left >= rect.right || action.top >= rect.bottom)
+                );
+              })
+            );
+          }),
+        )
+        .toBe(true);
+    }
+  }
+  await page.getByLabel('Buka navigasi').click();
+  await expect.poll(centered).toBeLessThan(2);
+  await page.getByLabel('Tutup navigasi').click();
+  await page.getByRole('button', { name: 'Buat pengajuan', exact: true }).click();
+  for (const icon of ['.lucide-cloud-upload', '.lucide-pencil']) {
+    const svg = page.getByRole('dialog').locator(icon);
+    await expect(svg).toBeVisible();
+    expect(
+      await svg.evaluate(
+        (el) => getComputedStyle(el).color !== getComputedStyle(el.parentElement!).backgroundColor,
+      ),
+    ).toBe(true);
+  }
+});

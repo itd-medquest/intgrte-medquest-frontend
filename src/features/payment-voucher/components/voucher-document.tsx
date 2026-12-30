@@ -26,8 +26,6 @@ import { descriptionTotal, voucherDescriptionRows } from '../lib/description-row
 import { paymentAccounts } from '../lib/payment-accounts';
 import { AccountFields, FinanceTextField } from './voucher-account-fields';
 import {
-  InvoiceDescriptionFields,
-  InvoiceAmountFields,
   PaymentTypeFields,
   PaidToFields,
   type VoucherConfirmation,
@@ -78,7 +76,9 @@ export function SignatureCell({
         ) : qr ? (
           <img data-qr src={qr} alt={`QR persetujuan ${approval.name}`} />
         ) : (
-          <span className={styles.waiting}>Menyiapkan QR persetujuan</span>
+          <span data-pending-qr className={styles.waiting}>
+            Menyiapkan QR persetujuan
+          </span>
         )
       ) : (
         <span className={styles.waiting}>
@@ -97,11 +97,13 @@ export function SignatureCell({
 export function VoucherDocument({
   voucher,
   showSummary = true,
+  showDifference = true,
   edit,
   onJobTitleChange,
 }: {
   voucher: Voucher;
   showSummary?: boolean;
+  showDifference?: boolean;
   edit?: VoucherConfirmation;
   onJobTitleChange?: (role: ApprovalTitleRole, value: string) => void;
 }) {
@@ -170,7 +172,8 @@ export function VoucherDocument({
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="info">Payment Voucher</Badge>
           <span className="text-xs text-muted-foreground">
-            {invoices.length} invoice / {voucher.number}
+            {invoices[0]?.manualEntry ? 'Entri manual' : `${invoices.length} invoice`} /{' '}
+            {voucher.number}
           </span>
         </div>
       )}
@@ -504,45 +507,20 @@ export function VoucherDocument({
           </div>
         </article>
       </div>
-      {descriptionTotal(voucherDescriptionRows(voucher)) !== invoiceTotals(invoices).total && (
-        <Alert variant="warning">
-          <AlertDescription>
-            Total PV {money(descriptionTotal(voucherDescriptionRows(voucher)))} berbeda dari total
-            invoice sumber {money(invoiceTotals(invoices).total)}. Periksa kembali pembagian nominal
-            sebelum menyetujui.
-          </AlertDescription>
-        </Alert>
-      )}
-      {edit && (
-        <details className="rounded-xl border border-border p-4">
-          <summary className="cursor-pointer text-sm font-medium">
-            Data invoice sumber ({invoices.length})
-          </summary>
-          <p className="my-3 text-xs text-muted-foreground">
-            Data hasil OCR disimpan terpisah dari isian PV. Koreksi data sumber bila diperlukan.
-          </p>
-          <div className="intgrte-scrollbar overflow-auto">
-            <table className="w-full min-w-[650px]">
-              <tbody>
-                {invoices.map((line, index) => (
-                  <tr key={line.id} aria-label={`Rincian invoice ${index + 1}`}>
-                    <td className="p-3 align-top">
-                      <InvoiceDescriptionFields invoice={line} index={index} edit={edit} />
-                    </td>
-                    <td className="w-[220px] p-3 align-top">
-                      <InvoiceAmountFields invoice={line} index={index} edit={edit} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      )}
+      {showDifference &&
+        !invoices[0]?.manualEntry &&
+        descriptionTotal(voucherDescriptionRows(voucher)) !== invoiceTotals(invoices).total && (
+          <Alert variant="warning">
+            <AlertDescription>
+              Total PV {money(descriptionTotal(voucherDescriptionRows(voucher)))} berbeda dari total
+              invoice sumber {money(invoiceTotals(invoices).total)}. Periksa kembali pembagian
+              nominal sebelum menyetujui.
+            </AlertDescription>
+          </Alert>
+        )}
       <p className="m-0 text-xs leading-relaxed text-muted-foreground">
         Pastikan semua data PV sudah benar sebelum menyetujui. Perubahan setelah persetujuan akan
-        memerlukan pengembalian PV untuk koreksi. Periksa kembali pembagian nominal agar sesuai
-        dengan invoice sumber.
+        memerlukan pengembalian PV untuk koreksi.
       </p>
     </div>
   );

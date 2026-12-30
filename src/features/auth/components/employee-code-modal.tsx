@@ -9,10 +9,12 @@ import { getProfile, saveProfile, type UserProfile } from '../services/profile.s
 
 export function EmployeeCodeModal({
   profile,
+  titleAction,
   onClose,
   onSaved,
 }: {
   profile: UserProfile;
+  titleAction?: React.ReactNode;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -22,6 +24,7 @@ export function EmployeeCodeModal({
   const [version, setVersion] = useState(profile.version);
   return (
     <Modal
+      titleAction={titleAction}
       title="Lengkapi kode karyawan"
       onClose={() => {
         if (!busy) onClose();

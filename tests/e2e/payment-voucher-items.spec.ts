@@ -74,7 +74,7 @@ for (const mobile of [false, true])
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await toggle.click();
     await expect(pph).toHaveValue('33.106');
-    await expect(dialog.getByText(/Total PV Rp.*berbeda dari total invoice sumber/)).toBeVisible();
+    await expect(dialog.getByText(/Total PV Rp.*berbeda dari total invoice sumber/)).toHaveCount(0);
     await pph.fill('');
     await pph.pressSequentially('-33106');
     await expect(pph).toHaveValue('-33.106');

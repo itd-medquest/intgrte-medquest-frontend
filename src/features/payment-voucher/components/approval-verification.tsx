@@ -1,4 +1,5 @@
 'use client';
+import { PVHelp } from './pv-help';
 import { useEffect, useState } from 'react';
 import { verification, type ApprovalProof } from '../services/payment-voucher-api';
 import { ShieldCheck, RefreshCw, WifiOff } from 'lucide-react';
@@ -47,7 +48,10 @@ export function ApprovalVerification({
   }, [token, voucherId, invalidContext, attempt]);
   const valid = proof?.valid === true;
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-10 sm:px-6">
+    <main
+      data-pv-page=""
+      className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-10 sm:px-6"
+    >
       <div className="w-full max-w-2xl">
         <header className="mb-8 flex flex-col items-center gap-3 text-center">
           <BrandLogo className="w-32" />
@@ -98,13 +102,16 @@ export function ApprovalVerification({
                   {unavailable ? 'Belum dapat diperiksa' : valid ? 'Terverifikasi' : 'Tidak valid'}
                 </Badge>
                 <div className="space-y-2">
-                  <CardTitle className="text-2xl">
-                    {unavailable
-                      ? 'Verifikasi belum tersedia'
-                      : valid
-                        ? 'Persetujuan valid'
-                        : 'QR tidak valid'}
-                  </CardTitle>
+                  <div className="flex items-center justify-center gap-1">
+                    <CardTitle className="text-2xl">
+                      {unavailable
+                        ? 'Verifikasi belum tersedia'
+                        : valid
+                          ? 'Persetujuan valid'
+                          : 'QR tidak valid'}
+                    </CardTitle>
+                    <PVHelp guide="verify" />
+                  </div>
                   <CardDescription className="max-w-md leading-relaxed">
                     {unavailable
                       ? 'Koneksi ke layanan verifikasi belum berhasil. Silakan coba kembali.'

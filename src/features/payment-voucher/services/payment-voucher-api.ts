@@ -24,6 +24,7 @@ export type SavePV = {
   commandId: string;
   companyId: string;
   department: string;
+  attachmentIds?: string[];
   invoices: InvoiceLine[];
   paymentType: 'bank' | 'cash';
   paidTo: { name: string; bank: string; accountNumber: string };
@@ -45,6 +46,11 @@ export const savePV = (input: SavePV, id?: string) =>
     method: 'POST',
     body: JSON.stringify(input),
   }).then((result) => (input.submit ? notifyApprovers(result) : result));
+export const deletePVDraft = (id: string, version: number, commandId: string) =>
+  api<{ id: string }>(`/payment-vouchers/vouchers/${encodeURIComponent(id)}/delete`, {
+    method: 'POST',
+    body: JSON.stringify({ version, commandId }),
+  });
 export const decidePV = (
   kind: 'voucher' | 'list',
   id: string,
@@ -104,9 +110,10 @@ export const searchPurchaseMasters = (
   kind: PurchaseMasterKind,
   search: string,
   page = 1,
+  payable: boolean | 'bank' = false,
 ) =>
   api<{ items: PurchaseMaster[]; databaseId: string }>(
-    `/payment-vouchers/purchase-masters?${new URLSearchParams({ companyId, kind, search, page: String(page) })}`,
+    `/payment-vouchers/purchase-masters?${new URLSearchParams({ companyId, kind, search, page: String(page), ...(payable ? { payable: payable === 'bank' ? 'bank' : 'true' } : {}) })}`,
   );
 export const purchaseMasterDetail = (
   companyId: string,
@@ -183,3 +190,27 @@ export const updateApprovalTitle = (
     `/payment-vouchers/${kind === 'voucher' ? 'vouchers' : 'lists'}/${encodeURIComponent(id)}/approval-title`,
     { method: 'POST', body: JSON.stringify(input) },
   );
+
+export const previewPVNumber = (
+  companyId: string,
+  destination: import('../purchase-types').Destination,
+) =>
+  api<{ latest?: string; estimate?: string }>(
+    `/payment-vouchers/purchase-masters?${new URLSearchParams({ companyId, kind: destination + '-number' })}`,
+  );
+
+export function uploadPVDocument(
+  file: File,
+  companyId: string,
+  signal: AbortSignal,
+  purpose: 'manual' | 'attachment',
+) {
+  const data = new FormData();
+  data.append('file', file);
+  data.append('companyId', companyId);
+  if (purpose === 'manual') data.append('manual', 'true');
+  return api<{ sourceId: string; name: string }>(
+    purpose === 'manual' ? '/payment-vouchers/read-invoice' : '/payment-vouchers/attachments',
+    { method: 'POST', body: data, signal },
+  );
+}

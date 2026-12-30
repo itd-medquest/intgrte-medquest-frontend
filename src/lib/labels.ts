@@ -1,5 +1,7 @@
 export const roleLabels: Record<string, string> = {
   super_admin: 'Super Admin',
+  director: 'Director',
+  employee: 'Employee',
   finance: 'Finance',
   viewer: 'Viewer',
 };

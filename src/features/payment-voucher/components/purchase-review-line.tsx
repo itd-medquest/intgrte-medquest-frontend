@@ -20,6 +20,8 @@ type Props = {
   currency: Currency;
   editable: boolean;
   canEditLines: boolean;
+  expenseOnly?: boolean;
+  payment?: boolean;
   issues: PurchaseReviewIssue[];
   onChange: (patch: Partial<PurchaseLine>) => void;
   onChangeKind: (kind: PurchaseLine['kind']) => void;
@@ -37,6 +39,8 @@ export function PurchaseReviewLine({
   currency,
   editable,
   canEditLines,
+  expenseOnly,
+  payment,
   issues,
   onChange,
   onChangeKind,
@@ -69,7 +73,7 @@ export function PurchaseReviewLine({
           <span className="text-xs font-semibold tabular-nums text-secondary-foreground">
             {String(number).padStart(2, '0')}
           </span>
-          {canEditLines ? (
+          {canEditLines && !expenseOnly ? (
             <SelectField
               aria-label={`Jenis baris ${name}`}
               variant="compact"
@@ -82,7 +86,15 @@ export function PurchaseReviewLine({
               <SelectFieldOption value="expense">Biaya Lainnya</SelectFieldOption>
             </SelectField>
           ) : (
-            <span className="font-semibold">{item ? 'Barang & Jasa' : 'Biaya Lainnya'}</span>
+            <span className="font-semibold">
+              {payment
+                ? 'Rincian Pembayaran'
+                : expenseOnly
+                  ? 'Rincian Beban'
+                  : item
+                    ? 'Barang & Jasa'
+                    : 'Biaya Lainnya'}
+            </span>
           )}
         </div>
         {(item || !canEditLines) && (

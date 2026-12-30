@@ -35,6 +35,33 @@ function voucher(id: string, status?: PVList['status']): Voucher {
 }
 
 for (const mobile of [false, true])
+  test(`Pengajuan PV shows shared requests without granting requester actions (${mobile ? 'mobile' : 'desktop'})`, async ({ page }) => {
+    const f = await paymentVoucherAPI(page);
+    f.actor.role = 'employee';
+    f.actor.access = [{ workspace: 'recap', menus: ['pvRequests'] }];
+    f.state.directory = f.state.directory.filter((person) => person.role === 'finance');
+    const shared: Voucher = {
+      ...voucher('shared'),
+      requesterId: 'peer',
+      requester: 'Pengaju Lain',
+      status: 'returned',
+      approvals: [],
+    };
+    f.state.vouchers = [shared, { ...voucher('outside'), companyId: 'pt-other' }];
+    await page.setViewportSize({ width: mobile ? 390 : 1600, height: 1000 });
+    await page.goto('/easyrecap/payment-voucher/pengajuan');
+    const row = page.getByRole('row').filter({ hasText: 'INV-shared' });
+    await expect(row.getByText('Pengaju: Pengaju Lain')).toBeVisible();
+    await expect(page.getByText(/INV-outside/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Buat pengajuan' })).toHaveCount(0);
+    await row.getByRole('button', { name: 'Rincian' }).click();
+    await expect(page.getByRole('tab', { name: 'Invoice sumber' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Perbaiki|Edit draft|Tanda tangani/ })).toHaveCount(0);
+    expect(f.commands).toEqual([]);
+    expect(f.errors).toEqual([]);
+  });
+
+for (const mobile of [false, true])
   test(`requester with only Pengajuan PV sees downstream status and complete history (${mobile ? 'mobile dark' : 'desktop light'})`, async ({
     page,
   }) => {

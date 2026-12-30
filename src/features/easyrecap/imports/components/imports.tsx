@@ -1,4 +1,6 @@
 'use client';
+
+import { DeleteFailedButton } from '../../components/delete-failed-button';
 import { EmptyState, Loading, Modal, StatusBadge } from '@/components/ui';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useInvoiceSync } from '../hooks/use-invoice-sync';
@@ -1154,6 +1156,21 @@ export function ImportsView({
                             <TableCell>
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <InvoiceSyncActions row={row} busy={busy} sync={invoiceSync} />
+                                {batch.status === 'SUBMITTED' && row.invoiceId &&
+                                  row.status !== 'DUPLICATE' && row.delivery?.status !== 'SUCCEEDED' &&
+                                  ['FAILED', 'NEEDS_REVIEW'].includes(row.syncStatus ?? '') && (
+                                    <DeleteFailedButton
+                                      target={{ kind: 'imports', batchId: batch.id, version: batch.version, rowId: row.id }}
+                                      label={row.candidate.number}
+                                      disabled={busy}
+                                      onDeleted={async ({ empty }) => {
+                                        invalidateHistory();
+                                        if (empty) router.replace(invoiceHistoryPath);
+                                        else setBatch(await getBatch(batch.id));
+                                        setNotice('Faktur berhasil dihapus dari Intgrte.');
+                                      }}
+                                    />
+                                  )}
                                 {row.simulationDeletion?.allowed &&
                                   row.simulationDeletion.token && (
                                     <DeleteSimulationButton

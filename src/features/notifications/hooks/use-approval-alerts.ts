@@ -32,6 +32,7 @@ function chime(context: AudioContext) {
 }
 
 export function useApprovalAlerts(actorId: string | undefined) {
+  const [taskStatus, setTaskStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [items, setItems] = useState<ApprovalAlert[]>([]);
   const [key, setKey] = useState<string | null>(null);
   const [active, setActive] = useState(false);
@@ -82,6 +83,7 @@ export function useApprovalAlerts(actorId: string | undefined) {
       try {
         const { items: next, publicKey } = await getApprovals(signal);
         if (signal.aborted || !Array.isArray(next)) return;
+        setTaskStatus('ready');
         setItems(next);
         if (next.length && !supportsPush())
           setError(
@@ -140,7 +142,10 @@ export function useApprovalAlerts(actorId: string | undefined) {
         }
         first = false;
       } catch {
-        if (!signal.aborted) setError('Tugas approval belum dapat dimuat.');
+        if (!signal.aborted) {
+          setTaskStatus('error');
+          setError('Tugas approval belum dapat dimuat.');
+        }
       } finally {
         loading = false;
       }
@@ -207,6 +212,7 @@ export function useApprovalAlerts(actorId: string | undefined) {
   }
   return {
     items,
+    taskStatus,
     active,
     busy,
     error,

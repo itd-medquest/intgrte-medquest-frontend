@@ -5,8 +5,9 @@ import { Loading } from '@/components/ui';
 import { SelectField, SelectFieldOption } from '@/components/ui/select-field';
 import { useWorkspace } from '@/components/common/workspace-context';
 import { Overview } from '../dashboard/components/overview';
+import { VoucherCards, WorkspaceTools } from '../dashboard/components/workspace-cards';
 
-export function EasyRecapDashboardFilters() {
+function EasyRecapDashboardFilters() {
   const { branch, setBranch, days, setDays, branches } = useWorkspace();
   return (
     <>
@@ -47,18 +48,31 @@ export function EasyRecapDashboardFilters() {
 }
 
 export function EasyRecapDashboardPage() {
-  const { dashboard, loaded, error, openInvoice, navigate, canAccess } = useWorkspace();
+  const { actor, operate, dashboard, loaded, error, openInvoice, navigate, canAccess } =
+    useWorkspace();
   return (
     <>
-      {!loaded && !error && <Loading />}
-      {loaded && dashboard && (
-        <Overview
-          data={dashboard}
-          onInvoice={openInvoice}
-          onNavigate={navigate}
-          canUpload={canAccess('imports')}
-        />
+      {operate && <EasyRecapDashboardFilters />}
+      <VoucherCards key={JSON.stringify([actor.id, actor.accessVersion, actor.access])} />
+      {operate && (
+        <section aria-label="Penjualan">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-lg font-semibold">Ringkasan Faktur & Penerimaan Penjualan</h2>
+            <span className="text-xs text-muted-foreground">Sesuai filter cabang dan periode</span>
+          </div>
+          {!loaded && !error && <Loading />}
+          {loaded && dashboard && (
+            <Overview
+              data={dashboard}
+              onInvoice={openInvoice}
+              onNavigate={navigate}
+              canUpload={canAccess('imports')}
+              canReceive={canAccess('receipts')}
+            />
+          )}
+        </section>
       )}
+      <WorkspaceTools />
     </>
   );
 }

@@ -4,7 +4,13 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import type { InvoiceLine } from '../types';
 import { sourceBlob } from '../services/payment-voucher-api';
 import { Skeleton } from '@/components/ui/skeleton';
-export function InvoicePreview({ invoice, file }: { invoice: InvoiceLine; file?: File }) {
+export function InvoicePreview({
+  invoice,
+  file,
+}: {
+  invoice: Pick<InvoiceLine, 'sourceId' | 'fileName'>;
+  file?: File;
+}) {
   const [url, setUrl] = useState('');
   const [mime, setMime] = useState('');
   const [error, setError] = useState('');
@@ -36,20 +42,25 @@ export function InvoicePreview({ invoice, file }: { invoice: InvoiceLine; file?:
   if (url)
     return mime === 'application/pdf' ? (
       <iframe
+        data-pv-preview=""
         src={url}
         title={`Pratinjau ${invoice.fileName}`}
         className="h-[var(--invoice-preview-height,80dvh)] w-full rounded-xl border border-border"
       />
     ) : (
       <img
+        data-pv-preview=""
         src={url}
-        alt={`Invoice vendor ${invoice.fileName}`}
+        alt={`Pratinjau ${invoice.fileName}`}
         className="max-h-[var(--invoice-preview-height,80dvh)] w-full rounded-xl object-contain"
       />
     );
-  if (!error) return <Skeleton className="h-[var(--invoice-preview-height,80dvh)] w-full" />;
+  if (!error)
+    return (
+      <Skeleton data-pv-preview="" className="h-[var(--invoice-preview-height,80dvh)] w-full" />
+    );
   return (
-    <Alert variant="info">
+    <Alert data-pv-preview="" variant="info">
       <AlertDescription>{error}</AlertDescription>
     </Alert>
   );

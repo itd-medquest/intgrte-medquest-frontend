@@ -1,11 +1,12 @@
-.review {
+.review[role='dialog'] {
   width: 2120px;
   max-width: calc(100vw - 36px);
   height: 94dvh;
   max-height: 94dvh;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* Keep scrollIntoView and keyboard focus inside the scrollable form body. */
+  overflow: clip;
 }
 .review > :first-child {
   flex-shrink: 0;
@@ -15,16 +16,15 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 .body {
   min-height: 0;
   min-width: 0;
+  width: 100%;
   overflow: auto;
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+  scroll-padding-block: 24px;
   margin: 0;
   padding: 24px;
   border: 0;
@@ -57,7 +57,15 @@
   margin-inline: auto;
 }
 @media (max-width: 1000px) {
-  .review {
+  .review[role='dialog'] {
     max-width: calc(100vw - 20px);
   }
+}
+
+.form [aria-invalid='true']:not([data-slot='input-group-control']),
+.form [data-slot='input-group']:has([aria-invalid='true']) {
+  outline: 2px solid var(--destructive);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--destructive) 14%, transparent);
+  background-color: color-mix(in srgb, var(--destructive) 6%, var(--background));
 }

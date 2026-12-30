@@ -1,4 +1,6 @@
 'use client';
+import { PVHelp } from './pv-help';
+import { moduleTitles, type Destination } from '../purchase-types';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -51,10 +53,12 @@ import { dateOnly, dateTime } from '@/lib/format';
 import { currencyOf, pvMoney, totalsLabel } from '../lib/currency';
 import { PVListDocument } from './pv-list-document';
 import { PVListSummary } from './pv-list-summary';
+import { DeleteDraft, PrintVoucher } from './voucher-actions';
 import { VoucherPreviewDialog } from './voucher-preview-dialog';
 import { usePaymentVoucher } from '../hooks/use-payment-voucher';
 import {
   eligibleVouchers,
+  voucherTitle,
   voucherApprovalPerson,
   listApprovalPerson,
   approvalTasks,
@@ -180,7 +184,7 @@ function MobileHistory({
                 {item.label}
               </strong>
               <Company id={item.companyId} />
-              <span className="text-xs font-medium text-primary">{item.number}</span>
+              <span className="text-xs font-medium text-info-foreground">{item.number}</span>
             </div>
             <ul className={cn(mobilePanel, 'my-3 grid gap-3 rounded-xl py-3')}>
               {decisions.map((decision) => {
@@ -259,7 +263,7 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
           : 'checker';
   const person = directory.find((person) => person.role === preferredRole);
   const scope =
-    view === 'pvApprovals'
+    view === 'pvApprovals' || view === 'pvRequests'
       ? directory
       : directory.filter((person) => person.role === preferredRole);
   const companyIds = new Set(scope.flatMap((person) => person.companyIds));
@@ -301,6 +305,7 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
       matches(
         [
           item.number,
+          item.purchaseHeader?.formNumber,
           item.referenceNumber,
           item.paidTo?.name,
           item.requester,
@@ -563,7 +568,10 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
     </Button>
   );
   return (
-    <div className={cn('flex min-w-0 flex-col', mobile.page, selectedVoucher ? 'gap-3' : 'gap-6')}>
+    <div
+      data-pv-page=""
+      className={cn('flex min-w-0 flex-col', mobile.page, selectedVoucher ? 'gap-3' : 'gap-6')}
+    >
       {storageError && (
         <Alert variant="destructive">
           <AlertDescription>{storageError}</AlertDescription>
@@ -578,20 +586,26 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
         >
           {selectedVoucher ? (
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 md:col-span-2">
-              <h1 className="min-w-0 wrap-anywhere">{selectedVoucher.number}</h1>
+              <div className="flex min-w-0 items-center gap-1">
+                <h1 className="min-w-0 wrap-anywhere">{voucherTitle(selectedVoucher)}</h1>
+                <PVHelp guide="voucher" />
+              </div>
               <Status
                 value={selectedVoucher.status}
                 className="ml-auto h-8 px-3 text-sm font-semibold"
               />
             </div>
           ) : (
-            <h1 className="wrap-anywhere">
-              {isDetail
-                ? selectedList
-                  ? selectedList.number
-                  : 'Rincian dokumen'
-                : pvMenuLabels[view]}
-            </h1>
+            <div className="flex min-w-0 items-center gap-1">
+              <h1 className="min-w-0 wrap-anywhere">
+                {isDetail
+                  ? selectedList
+                    ? selectedList.number
+                    : 'Rincian dokumen'
+                  : pvMenuLabels[view]}
+              </h1>
+              <PVHelp guide={isDetail ? 'list' : view} />
+            </div>
           )}
           {isDetail && !selectedVoucher && backButton}
           {selectedVoucher ? (
@@ -606,7 +620,9 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
               <div className="flex min-w-0 items-center gap-2 wrap-anywhere">
                 <Company id={selectedVoucher.companyId} />
                 <span className="shrink-0 border-l border-border pl-2 text-xs text-muted-foreground">
-                  {voucherInvoices(selectedVoucher).length} invoice
+                  {selectedVoucher.invoices?.[0]?.manualEntry
+                    ? 'Entri manual'
+                    : `${voucherInvoices(selectedVoucher).length} invoice`}
                 </span>
               </div>
             </div>
@@ -616,14 +632,14 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
         </div>
         {!isDetail && (
           <div className="flex flex-wrap items-end gap-3">
-            {view === 'pvRequests' && (
-              <Button disabled={!canCreate} onClick={() => setEditor('new')}>
+            {view === 'pvRequests' && canCreate && (
+              <Button data-pv-create="" onClick={() => setEditor('new')}>
                 <FilePlus2 data-icon="inline-start" />
                 Buat pengajuan
               </Button>
             )}
             {view === 'pvLists' && (
-              <Button disabled={!canBuild} onClick={() => setBuilder('new')}>
+              <Button data-pv-create="" disabled={!canBuild} onClick={() => setBuilder('new')}>
                 <Layers3 data-icon="inline-start" />
                 Buat PV List
               </Button>
@@ -853,12 +869,21 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                           </TableHeader>
                           <TableBody>
                             {visibleTasks.map((item) => (
-                              <TableRow key={`${item.kind}:${item.id}:${item.approval.role}`}>
-                                <TableCell>
-                                  <strong className="block text-sm">{item.number}</strong>
-                                  <span className="mt-1 block text-xs text-muted-foreground">
+                              <TableRow
+                                className={mobileCard}
+                                key={`${item.kind}:${item.id}:${item.approval.role}`}
+                              >
+                                <TableCell className="mobile:flex mobile:flex-col mobile:gap-1">
+                                  <strong className="block text-sm mobile:order-last mobile:text-xs mobile:font-medium mobile:text-info-foreground">
+                                    {item.number}
+                                  </strong>
+                                  <span className="mt-1 block text-xs text-muted-foreground mobile:mt-0 mobile:text-sm mobile:font-semibold mobile:text-foreground">
                                     {item.kind === 'list' ? 'PV List / ' : ''}
-                                    {item.label} / {roleNames[item.approval.role]}
+                                    {item.label}
+                                    <span className="mobile:hidden">
+                                      {' '}
+                                      / {roleNames[item.approval.role]}
+                                    </span>
                                   </span>
                                 </TableCell>
                                 <TableCell>
@@ -868,10 +893,18 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                                   {item.amountLabel}
                                 </TableCell>
                                 <TableCell>
+                                  <span className="hidden mobile:block text-xs font-medium">
+                                    {roleNames[item.approval.role]}
+                                  </span>
                                   <TaskBadge item={item} />
                                 </TableCell>
                                 <TableCell>
-                                  <Button variant="outline" size="sm" onClick={() => open(item.id)}>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    data-pv-open=""
+                                    onClick={() => open(item.id)}
+                                  >
                                     Review
                                     <ArrowRight data-icon="inline-end" />
                                   </Button>
@@ -923,7 +956,10 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                                   <span className="mobile:hidden"> / {item.number}</span>
                                 </span>
                                 <span className="mt-1 block text-xs text-muted-foreground">
-                                  {voucherInvoices(item).length} invoice / {item.invoiceNumber}
+                                  {item.invoices?.[0]?.manualEntry
+                                    ? 'Entri manual'
+                                    : `${voucherInvoices(item).length} invoice`}{' '}
+                                  / {item.invoiceNumber}
                                 </span>
                               </TableCell>
                               <TableCell>
@@ -931,7 +967,12 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                                 <span className="mt-1 block text-xs text-muted-foreground">
                                   {item.department}
                                 </span>
-                                <span className="hidden mobile:block mt-1 text-xs font-medium text-primary">
+                                {view === 'pvRequests' && (
+                                  <span className="mt-1 block text-xs text-muted-foreground wrap-anywhere">
+                                    Pengaju: {item.requester}
+                                  </span>
+                                )}
+                                <span className="hidden mobile:block mt-1 text-xs font-medium text-info-foreground">
                                   {item.number}
                                 </span>
                               </TableCell>
@@ -941,10 +982,10 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                               <TableCell
                                 className={cn(
                                   mobilePanel,
-                                  'mobile:rounded-t-xl mobile:pt-3 mobile:pb-2',
+                                  'mobile:rounded-t-xl mobile:pt-2.5 mobile:pb-2 mobile:flex mobile:flex-wrap mobile:items-center mobile:justify-between mobile:gap-1',
                                 )}
                               >
-                                <div className="hidden mobile:block mb-2 text-xs font-medium">
+                                <div className="hidden mobile:block text-xs font-medium">
                                   {
                                     item.approvals.filter((step) => step.status === 'approved')
                                       .length
@@ -960,7 +1001,7 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                                       key={step.role}
                                       title={`${roleNames[step.role]}: ${step.name} / ${step.status}`}
                                       className={cn(
-                                        'flex size-7 items-center justify-center rounded-full border text-[10px]',
+                                        'flex size-7 mobile:size-5 mobile:text-[9px] items-center justify-center rounded-full border text-[10px]',
                                         step.status === 'approved'
                                           ? 'border-success-foreground/20 bg-success-soft text-success-foreground'
                                           : step.status === 'returned'
@@ -984,7 +1025,7 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                               <TableCell
                                 className={cn(mobilePanel, 'mobile:rounded-b-xl mobile:pb-3')}
                               >
-                                <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2 mobile:gap-1">
                                   <Status value={item.status} />
                                   {showingReady && <PurchaseSyncBadge sync={item.purchaseSync} />}
                                   <VoucherProcessStatus
@@ -997,10 +1038,19 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                                 </div>
                               </TableCell>
                               <TableCell>
-                                <Button variant="outline" size="sm" onClick={() => open(item.id)}>
-                                  Rincian
-                                  <ArrowRight data-icon="inline-end" />
-                                </Button>
+                                <div className="flex items-center justify-end gap-2">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    data-pv-open=""
+                                    onClick={() => open(item.id)}
+                                  >
+                                    Rincian
+                                    <ArrowRight data-icon="inline-end" />
+                                  </Button>
+                                  {view === 'pvRequests' && <DeleteDraft voucher={item} />}
+                                  <PrintVoucher voucher={item} iconOnly />
+                                </div>
                               </TableCell>
                             </TableRow>
                           ))}
@@ -1042,7 +1092,7 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                           {listRows.map((item) => (
                             <TableRow key={item.id} className={mobileCard}>
                               <TableCell>
-                                <strong className="block text-sm mobile:text-xs mobile:text-primary mobile:font-medium">
+                                <strong className="block text-sm mobile:text-xs mobile:text-info-foreground mobile:font-medium">
                                   {item.number}
                                 </strong>
                                 <span className="mt-1 block text-xs text-muted-foreground">
@@ -1076,7 +1126,12 @@ export function PaymentVoucherPage({ view }: { view: PVView }) {
                                 <Status value={item.status} />
                               </TableCell>
                               <TableCell>
-                                <Button variant="outline" size="sm" onClick={() => open(item.id)}>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  data-pv-open=""
+                                  onClick={() => open(item.id)}
+                                >
                                   Rincian
                                   <ArrowRight data-icon="inline-end" />
                                 </Button>
@@ -1195,7 +1250,7 @@ function PVListPanel({
 }
 function NoRows({ title, description }: { title: string; description: string }) {
   return (
-    <Empty className="py-12">
+    <Empty data-pv-empty="" className="py-12">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <FileCheck2 />
@@ -1209,7 +1264,7 @@ function NoRows({ title, description }: { title: string; description: string }) 
 const voucherTabs = [
   { value: 'voucher', label: 'Payment Voucher', compact: 'PV', icon: Wallet },
   { value: 'invoice', label: 'Invoice sumber', compact: 'Invoice', icon: FileText },
-  { value: 'purchase', label: 'Faktur Pembelian', compact: 'Faktur', icon: ReceiptText },
+  { value: 'purchase', label: 'Module Accurate', compact: 'Module Accurate', icon: ReceiptText },
 ];
 
 function VoucherDetail({
@@ -1235,6 +1290,10 @@ function VoucherDetail({
     ['draft', 'returned'].includes(voucher.status);
   const pending = !!person && canAccess('pvApprovals');
   const isChecker = person?.role === 'checker';
+  const manualEntry = voucher.invoices?.[0]?.manualEntry;
+  const [moduleName, setModuleName] = useState<Destination>(
+    voucher.purchaseReview?.destination ?? 'purchase',
+  );
   const [purchaseDirty, setPurchaseDirty] = useState(false);
   const [confirmedRevision, setConfirmedRevision] = useState<number | null>(null);
   const reviewRevision = voucher.purchaseRevision ?? 0;
@@ -1262,7 +1321,10 @@ function VoucherDetail({
           )}
         <Tabs defaultValue="voucher" className="min-w-0 gap-4">
           <div className="@container flex flex-wrap items-center justify-between gap-3">
-            {backButton}
+            <div className="flex flex-wrap items-center gap-2">
+              {backButton}
+              <PrintVoucher voucher={voucher} />
+            </div>
             <TabsList
               variant="pill"
               aria-label="Dokumen Payment Voucher"
@@ -1272,17 +1334,21 @@ function VoucherDetail({
                 <TabsTrigger
                   key={value}
                   value={value}
-                  aria-label={label}
+                  aria-label={manualEntry && value === 'invoice' ? 'Lampiran' : label}
                   className="flex-auto group-data-[variant=pill]/tabs-list:px-3 @min-[55rem]:group-data-[variant=pill]/tabs-list:px-4"
                 >
                   <Icon aria-hidden className="hidden size-4 @xs:block" />
-                  <span className="hidden @min-[55rem]:inline">{label}</span>
-                  <span className="@min-[55rem]:hidden">{compact}</span>
+                  <span className="hidden @min-[55rem]:inline">
+                    {manualEntry && value === 'invoice' ? 'Lampiran' : label}
+                  </span>
+                  <span className="@min-[55rem]:hidden">
+                    {manualEntry && value === 'invoice' ? 'Lampiran' : compact}
+                  </span>
                 </TabsTrigger>
               ))}
             </TabsList>
             {canEdit && (
-              <Button className="ml-auto" onClick={onEdit}>
+              <Button className="ml-auto" data-pv-edit="" onClick={onEdit}>
                 {voucher.status === 'returned' ? 'Perbaiki & ajukan kembali' : 'Edit draft'}
               </Button>
             )}
@@ -1294,7 +1360,9 @@ function VoucherDetail({
                 {pvMoney(voucher.total, currencyOf(voucher))}
               </strong>
               <span className="text-sm font-medium">{voucher.vendor}</span>
-              <span className="text-xs text-muted-foreground">Invoice {voucher.invoiceNumber}</span>
+              <span className="text-xs text-muted-foreground">
+                {manualEntry ? 'Referensi' : 'Invoice'} {voucher.invoiceNumber}
+              </span>
             </div>
             <VoucherDocument voucher={voucher} showSummary={false} />
           </TabsContent>
@@ -1305,6 +1373,7 @@ function VoucherDetail({
             <PurchaseReviewPanel
               key={`${voucher.id}:${voucher.version}:${voucher.purchaseRevision ?? 0}`}
               voucher={voucher}
+              onDestinationChange={setModuleName}
               onDirtyChange={onPurchaseDirtyChange}
             />
           </TabsContent>
@@ -1324,13 +1393,14 @@ function VoucherDetail({
                   />
                   <div>
                     <FieldLabel htmlFor="pv-checker-reviewed">
-                      Saya telah memeriksa dan memastikan rincian PV serta Faktur Pembelian sudah
-                      sesuai.
+                      Saya telah memeriksa dan memastikan rincian PV serta{' '}
+                      {moduleTitles[moduleName]} sudah sesuai.
                     </FieldLabel>
                     {!canConfirm && (
                       <FieldDescription>
-                        Lengkapi dan simpan data Faktur Pembelian untuk pengiriman ke Accurate. Jika
-                        ada ketidaksesuaian, Anda dapat mengembalikan PV tanpa mengeditnya.
+                        Lengkapi dan simpan data {moduleTitles[moduleName]} untuk pengiriman ke
+                        Accurate. Jika ada ketidaksesuaian, Anda dapat mengembalikan PV tanpa
+                        mengeditnya.
                       </FieldDescription>
                     )}
                   </div>
@@ -1344,12 +1414,13 @@ function VoucherDetail({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 mobile:grid mobile:w-full mobile:[&>button]:min-h-11">
-                  <Button variant="outline" onClick={() => onDecide(true)}>
+                  <Button variant="outline" data-pv-return="" onClick={() => onDecide(true)}>
                     <CornerUpLeft data-icon="inline-start" />
                     Kembalikan
                   </Button>
                   <Button
                     disabled={saving || (isChecker && !confirmed)}
+                    data-pv-approve=""
                     onClick={() => onDecide(false)}
                   >
                     <FileCheck2 data-icon="inline-start" />
@@ -1420,11 +1491,11 @@ function ListDetail({
               <>
                 {canApprove && (
                   <>
-                    <Button variant="outline" onClick={() => onDecide(true)}>
+                    <Button variant="outline" data-pv-return="" onClick={() => onDecide(true)}>
                       <CornerUpLeft data-icon="inline-start" />
                       Kembalikan
                     </Button>
-                    <Button onClick={() => onDecide(false)}>
+                    <Button data-pv-approve="" onClick={() => onDecide(false)}>
                       <FileCheck2 data-icon="inline-start" />
                       Tanda tangani &amp; setujui
                     </Button>
@@ -1445,9 +1516,13 @@ function ListDetail({
                     Unduh bukti pembayaran
                   </Button>
                 )}
-                {canRevise && <Button onClick={onRevise}>Revisi PV List</Button>}
+                {canRevise && (
+                  <Button data-pv-revise="" onClick={onRevise}>
+                    Revisi PV List
+                  </Button>
+                )}
                 {canComplete && (
-                  <Button onClick={onComplete}>
+                  <Button data-pv-complete="" onClick={onComplete}>
                     <CheckCheck data-icon="inline-start" />
                     Tandai Selesai
                   </Button>

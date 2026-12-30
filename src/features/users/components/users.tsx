@@ -224,13 +224,21 @@ export function UsersView({
       </Card>
       <Card className="panel overflow-hidden role-guide mt-5.5 p-5.5 mobile:p-4.5">
         <h2>Panduan role</h2>
-        <div className="role-guide-grid grid grid-cols-[repeat(3,_1fr)] gap-6.25 mt-5 mobile:grid-cols-[1fr] mobile:gap-5.5">
+        <div className="role-guide-grid grid grid-cols-2 xl:grid-cols-5 gap-6.25 mt-5 mobile:grid-cols-1 mobile:gap-5.5">
           <div>
             <span className="role-badge py-1.25 px-2 inline-flex items-center bg-muted/50 rounded-[5px] text-muted-foreground text-[10px] super_admin">
               Super Admin
             </span>
             <p>Seluruh fitur, pengelolaan pengguna, koneksi, dan mapping cabang.</p>
           </div>
+          {['director', 'employee'].map((role) => (
+            <div key={role}>
+              <span className={`role-badge py-1.25 px-2 inline-flex items-center bg-muted/50 rounded-[5px] text-muted-foreground text-[10px] ${role}`}>
+                {roleLabels[role]}
+              </span>
+              <p>Tanpa akses bawaan. Super Admin menentukan ruang kerja dan menu secara manual.</p>
+            </div>
+          ))}
           <div>
             <span className="role-badge py-1.25 px-2 inline-flex items-center bg-muted/50 rounded-[5px] text-muted-foreground text-[10px] finance">
               Finance

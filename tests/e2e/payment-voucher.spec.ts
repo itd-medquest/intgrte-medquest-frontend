@@ -4,6 +4,24 @@ import { paymentVoucherAPI } from '../helpers/payment-voucher-api';
 import { workspaceRoutingApi } from '../helpers/workspace-routing-api';
 import { confirmPVChecker } from '../helpers/confirm-pv-checker';
 const root = '/easyrecap/payment-voucher';
+async function checkRowIcon(page: Page, name: string) {
+  const icon = page.getByRole('button', { name, exact: true });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(icon).toBeVisible();
+    await expect(icon).toHaveText('');
+    const details = await page
+      .getByRole('button', { name: 'Rincian', exact: true })
+      .first()
+      .boundingBox();
+    const action = await icon.boundingBox();
+    expect(action!.x).toBeGreaterThan(details!.x + details!.width);
+    expect(action!.x + action!.width).toBeLessThanOrEqual(width);
+    expect(
+      Math.abs(action!.y + action!.height / 2 - details!.y - details!.height / 2),
+    ).toBeLessThan(2);
+  }
+}
 async function upload(page: Page, count = 1) {
   await page.getByRole('button', { name: 'Buat pengajuan', exact: true }).click();
   await page.getByLabel('Pilih invoice vendor').setInputFiles(
@@ -64,7 +82,7 @@ test('operational start clears only obsolete PV storage; multi-invoice draft per
   await dialog.getByText('Data invoice sumber (2)', { exact: true }).click();
   await expect(
     dialog
-      .getByRole('row', { name: 'Rincian invoice 2', exact: true })
+      .getByRole('group', { name: 'Rincian invoice 2', exact: true })
       .getByLabel('Nomor invoice', { exact: true }),
   ).toHaveValue('INV-1');
   await expect(dialog.getByLabel('Nomor rekening penerima')).toHaveValue('0012345678');
@@ -180,7 +198,20 @@ test('request, head, director, checked by, single-PT list, parallel approvals an
       .getByRole('table', { name: 'Lima tanda tangan PV', exact: true })
       .getByRole('img', { name: 'QR persetujuan Routing User', exact: true }),
   ).toHaveCount(5);
+  await page.evaluate(() => {
+    window.print = () =>
+      document.body.setAttribute(
+        'data-printed',
+        String(
+          document.querySelectorAll('body > [aria-hidden="true"] article img[data-qr]').length,
+        ),
+      );
+  });
+  await page.getByRole('button', { name: 'Cetak PV' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-printed', '5');
   await page.screenshot({ path: 'tmp/pv-operational-complete.png', fullPage: true });
+  await page.goto(`${root}/pengajuan`);
+  await checkRowIcon(page, 'Cetak PV');
   expect(f.errors).toEqual([]);
 });
 
@@ -382,4 +413,174 @@ test('a secondary PIC sees a shared approval task and can approve once', async (
   await approve(page);
   expect(f.commands.at(-1)?.body.role).toBe('checker');
   expect(f.state.vouchers[0].status).toBe('ready');
+});
+
+test('supporting files stay separate and incorrect fields receive focus before manual submission', async ({
+  page,
+}) => {
+  const fixture = await paymentVoucherAPI(page);
+  await page.route('**/api/payment-vouchers/attachments', (route) =>
+    route.fulfill({ json: { sourceId: 'support-1', name: 'email.pdf' } }),
+  );
+  await page.goto(`${root}/pengajuan`);
+  const dialog = await upload(page);
+  await dialog.getByLabel('Lampiran tambahan (opsional)').setInputFiles({
+    name: 'email.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF synthetic'),
+  });
+  await expect(dialog.getByLabel('Unduh email.pdf')).toBeVisible();
+  const check = dialog.locator('#pv-reviewed');
+  const submit = dialog.getByRole('button', { name: 'Tanda tangani & ajukan', exact: true });
+  await dialog.getByText('Data invoice sumber (1)', { exact: true }).click();
+  const number = dialog.getByLabel('Nomor invoice', { exact: true });
+  await number.fill('');
+  await dialog.getByLabel('Subtotal', { exact: true }).fill('');
+  await dialog.getByText('Data invoice sumber (1)', { exact: true }).click();
+  await check.check();
+  await submit.click();
+  await expect(number).toBeFocused();
+  await expect(number).toBeInViewport();
+  await number.fill('REF-EMAIL');
+  await check.check();
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  expect(fixture.commands[0].body.attachmentIds).toEqual(['support-1']);
+  expect(fixture.commands[0].body.invoices).toHaveLength(1);
+  expect(fixture.commands[0].body.invoices).toEqual([expect.objectContaining({ subtotal: 0 })]);
+});
+
+test('manual identity above the voucher uses the form number, Paid To and Jakarta date', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${root}/pengajuan`);
+  await page.getByRole('button', { name: 'Buat pengajuan', exact: true }).click();
+  await page.getByRole('button', { name: 'Isi manual', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Konfirmasi Payment Voucher' });
+  const number = dialog.getByLabel('Nomor referensi', { exact: true });
+  await expect(number).toHaveAttribute('placeholder', /Contoh: INV/);
+  await dialog.locator('#pv-purchase-form').fill('KW/123');
+  await expect(number).toHaveAttribute('placeholder', 'KW/123');
+  await dialog.getByLabel('Description Recorded baris 1', { exact: true }).fill('Operasional');
+  await dialog.getByLabel('Amount Recorded baris 1', { exact: true }).fill('50000');
+  await dialog.locator('#pv-paidto-name').fill('PT ABC');
+  await expect(dialog.getByLabel('Vendor atau penerima', { exact: true })).toHaveAttribute(
+    'placeholder',
+    'PT ABC',
+  );
+  await dialog.locator('#pv-reviewed').check();
+  await dialog.getByRole('button', { name: 'Tanda tangani & ajukan', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(f.commands[0].body.invoices).toMatchObject([
+    {
+      invoiceNumber: 'KW/123',
+      vendor: 'PT ABC',
+      date: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date()),
+      dueDate: '',
+    },
+  ]);
+});
+test('OCR keeps the vendor, date and invoice number when the form and recipient differ', async ({
+  page,
+}) => {
+  const f = await paymentVoucherAPI(page);
+  await page.goto(`${root}/pengajuan`);
+  const dialog = await upload(page);
+  await dialog.locator('#pv-purchase-form').fill('FORM/123');
+  await dialog.locator('#pv-paidto-name').fill('Penerima lain');
+  await dialog.getByRole('button', { name: 'Kosongkan jatuh tempo' }).click();
+  await dialog.locator('#pv-reviewed').check();
+  await dialog.getByRole('button', { name: 'Tanda tangani & ajukan', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(f.commands[0].body.invoices).toMatchObject([
+    {
+      invoiceNumber: 'INV-1',
+      vendor: 'Vendor Operasional',
+      date: '2026-12-08',
+      dueDate: '',
+    },
+  ]);
+});
+
+test('manual form opens directly and scrolls to the empty amount on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await paymentVoucherAPI(page);
+  await page.goto(`${root}/pengajuan`);
+  await page.getByRole('button', { name: 'Buat pengajuan', exact: true }).click();
+  await page.getByRole('button', { name: 'Isi manual', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Konfirmasi Payment Voucher', exact: true });
+  await dialog.locator('#pv-reviewed').check();
+  await dialog.getByRole('button', { name: 'Tanda tangani & ajukan', exact: true }).click();
+  const amount = dialog.getByLabel('Amount Recorded baris 1', { exact: true });
+  await expect(amount).toBeFocused();
+  await expect(amount).toBeInViewport();
+  await expect(amount).toHaveAttribute('aria-invalid', 'true');
+  const nudges = dialog.locator('[aria-invalid="true"], [data-slot="input-group"]');
+  const countNudges = () =>
+    nudges.evaluateAll(
+      (fields) =>
+        fields.filter((field) => getComputedStyle(field).animationName === 'validation-nudge')
+          .length,
+    );
+  await expect.poll(countNudges).toBe(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(countNudges).toBe(0);
+  await expect(amount).toBeFocused();
+  await expect(dialog.locator('#pv-paidto-name')).toHaveAttribute('aria-invalid', 'true');
+  await amount.fill('20000');
+  await expect(amount).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+test('PV scrolls on both margins and previews dropped attachments', async ({ page }) => {
+  await page.setViewportSize({ width: 1700, height: 850 });
+  await paymentVoucherAPI(page);
+  await page.route('**/api/payment-vouchers/attachments', (route) =>
+    route.fulfill({ json: { sourceId: 'extra', name: 'email.pdf' } }),
+  );
+  await page.goto(`${root}/pengajuan`);
+  const dialog = await upload(page);
+  const scroll = dialog.locator('form > div').first();
+  await expect(scroll).toBeVisible();
+  for (const x of [65, 1635]) {
+    const before = await scroll.evaluate((el) => el.scrollTop);
+    await page.mouse.move(x, 425);
+    await page.mouse.wheel(0, 240);
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(before);
+  }
+  const dataTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['%PDF fake'], 'email.pdf', { type: 'application/pdf' }));
+    return transfer;
+  });
+  await dialog
+    .getByRole('button', { name: 'Unggah lampiran tambahan' })
+    .dispatchEvent('drop', { dataTransfer });
+  await dialog.getByLabel('Lihat email.pdf').click();
+  await expect(page.locator('iframe[title="Pratinjau email.pdf"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await dialog.getByLabel('Lepas email.pdf').click();
+  await expect(dialog.getByLabel('Lihat email.pdf')).toHaveCount(0);
+});
+
+test('draft owner must confirm deletion and cannot print before payment', async ({ page }) => {
+  const f = await paymentVoucherAPI(page);
+  await page.goto(`${root}/pengajuan`);
+  const dialog = await upload(page);
+  await dialog.getByRole('button', { name: 'Simpan draft' }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto(`${root}/pengajuan`);
+  const remove = page.getByRole('button', { name: 'Hapus draft', exact: true });
+  await checkRowIcon(page, 'Hapus draft');
+  await expect(remove).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cetak PV' })).toHaveCount(0);
+  await remove.click();
+  const confirm = page.getByRole('alertdialog');
+  await confirm.getByRole('button', { name: 'Batal' }).click();
+  await expect(confirm).toBeHidden();
+  await remove.click();
+  await confirm.getByRole('button', { name: 'Hapus draft' }).click();
+  await expect(remove).toHaveCount(0);
+  expect(f.state.vouchers).toHaveLength(0);
 });

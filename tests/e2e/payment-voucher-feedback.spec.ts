@@ -39,7 +39,7 @@ for (const mobile of [false, true])
       .fill('Pelunasan pembayaran');
     const paidAmount = descriptions.getByLabel('Amount Paid baris 1', { exact: true });
     await paidAmount.fill('250000');
-    await expect(dialog.getByText(/Total PV Rp.*berbeda dari total invoice sumber/)).toBeVisible();
+    await expect(dialog.getByText(/Total PV Rp.*berbeda dari total invoice sumber/)).toHaveCount(0);
     await paidAmount.fill('300000');
     await expect(dialog.getByText(/Total PV Rp.*berbeda dari total invoice sumber/)).toHaveCount(0);
     await descriptions.getByRole('button', { name: 'Tambah baris Recorded', exact: true }).click();
@@ -142,7 +142,7 @@ for (const mobile of [false, true])
     expect(f.errors).toEqual([]);
   });
 
-test('additional OCR fills the next empty Recorded row and preserves manual entries in both sections', async ({
+test('attachment shortcut preserves invoice rows and manual edits without starting another OCR', async ({
   page,
 }) => {
   await paymentVoucherAPI(page);
@@ -153,16 +153,28 @@ test('additional OCR fills the next empty Recorded row and preserves manual entr
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF synthetic'),
   });
+  await page.route('**/api/payment-vouchers/attachments', (route) =>
+    route.fulfill({ json: { name: 'two.pdf', sourceId: 'attachment-1' } }),
+  );
   await page.getByLabel('Pilih invoice vendor').setInputFiles(file('one.pdf'));
   const dialog = page.getByRole('dialog', { name: 'Konfirmasi Payment Voucher', exact: true });
   await dialog
     .getByLabel('Description Recorded baris 1', { exact: true })
     .fill('Deskripsi manual tetap');
   await dialog.getByLabel('Description Paid baris 1', { exact: true }).fill('Catatan Paid tetap');
-  await dialog.getByLabel('Pilih invoice vendor').setInputFiles(file('two.pdf'));
-  await expect(dialog.getByLabel('Description Recorded baris 2', { exact: true })).toHaveValue(
-    'Pembelian alat 2',
-  );
+  await dialog.getByRole('button', { name: 'Tambah Lampiran' }).click();
+  const target = dialog.getByRole('button', { name: 'Unggah lampiran tambahan' });
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await expect(dialog.getByRole('heading', { name: 'Konfirmasi Payment Voucher' })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(dialog.getByRole('button', { name: 'Tutup', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await dialog.getByLabel('Lampiran tambahan (opsional)').setInputFiles(file('two.pdf'));
+  await expect(dialog.getByLabel('Lihat two.pdf')).toBeVisible();
+  await expect(dialog.getByLabel('Description Recorded baris 2', { exact: true })).toHaveValue('');
   await expect(dialog.getByLabel('Description Recorded baris 1', { exact: true })).toHaveValue(
     'Deskripsi manual tetap',
   );
@@ -424,3 +436,31 @@ for (const mobile of [false, true])
       expect(f.errors).toEqual([]);
     },
   );
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const)
+  test('manual entry and attachment navigation with motion ' + reducedMotion, async ({ page }) => {
+    await paymentVoucherAPI(page);
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize(
+      reducedMotion === 'reduce' ? { width: 390, height: 844 } : { width: 1600, height: 900 },
+    );
+    await page.goto('/easyrecap/payment-voucher/pengajuan');
+    await page.getByRole('button', { name: 'Buat pengajuan', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const ocr = dialog.getByRole('button', { name: /Upload invoice vendor/ });
+    await expect(ocr).toContainText('Total 25 MB');
+    await expect(dialog.locator('#pv-source-limits')).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Isi manual', exact: true }).click();
+    await expect(dialog.locator('#pv-purchase-form')).toBeFocused();
+    await dialog.getByRole('button', { name: 'Tambah Lampiran' }).click();
+    const target = dialog.getByRole('button', { name: 'Unggah lampiran tambahan' });
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport();
+    const close = dialog.getByRole('button', { name: 'Tutup', exact: true });
+    await expect(
+      dialog.getByRole('heading', { name: 'Konfirmasi Payment Voucher' }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await close.click();
+    await expect(dialog).toBeHidden();
+  });

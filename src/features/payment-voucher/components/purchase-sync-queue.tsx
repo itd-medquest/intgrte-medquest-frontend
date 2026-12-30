@@ -20,10 +20,10 @@ export function PurchaseSyncQueue({
 }) {
   if (!vouchers.length) return null;
   return (
-    <Card aria-label="Sinkronisasi Faktur Pembelian">
+    <Card aria-label="Sinkronisasi PV ke Accurate">
       <CardHeader>
         <div>
-          <CardTitle>Sinkronisasi Faktur Pembelian</CardTitle>
+          <CardTitle>Sinkronisasi PV ke Accurate</CardTitle>
           <CardDescription>
             PV sudah disetujui Direktur. Checked by dapat melengkapi data Accurate atau memeriksa
             pengiriman yang belum berhasil.

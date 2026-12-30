@@ -4,6 +4,7 @@ import { isPVView, pvAccessChanged } from '@/features/payment-voucher/lib/assign
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { AccountMenu } from './account-menu';
 import { ThemeToggle } from './theme-toggle';
+import { DashboardShortcuts } from '@/features/easyrecap/dashboard/components/dashboard-shortcuts';
 import { DashboardGreeting } from '@/features/easyrecap/dashboard/components/dashboard-greeting';
 import { useWorkspaceSidebar } from '@/hooks/use-workspace-sidebar';
 import { useConditionalPolling } from '@/hooks/use-conditional-polling';
@@ -37,7 +38,6 @@ import {
   CircleAlert,
   LayoutDashboard,
   Menu,
-  FileText,
   Receipt,
   UploadCloud,
   Users,
@@ -52,7 +52,6 @@ import {
   workspaceLocation,
   workspacePath,
 } from '@/lib/workspace-navigation';
-import { EasyRecapDashboardFilters } from '@/features/easyrecap/components/dashboard-page';
 const views: Record<
   View,
   {
@@ -191,7 +190,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       activeModule === 'recap' &&
       !detail &&
       !!actor &&
-      canAccessView(actor, 'dashboard', activeModule),
+      canAccessView(actor, 'dashboard', activeModule) &&
+      (canAccessView(actor, 'imports', activeModule) || canAccessView(actor, 'receipts', activeModule)),
   });
   const admin = actor?.role === 'super_admin';
   const canAccess = (next: View) => !!actor && canAccessView(actor, next, activeModule);
@@ -230,7 +230,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (
       !actor ||
       !(
-        ['dashboard', 'imports', 'receipts', 'settings'].some((view) =>
+        ['imports', 'receipts', 'settings'].some((view) =>
           canAccessView(actor, view as View, 'recap'),
         ) || canAccessView(actor, 'settings', 'command')
       )
@@ -498,34 +498,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     )}
                   </p>
                 </div>
-                {view === 'dashboard' && operate && activeModule === 'recap' && (
-                  <div className="heading-actions flex flex-wrap justify-center gap-3 pt-5 mobile:w-full mobile:gap-2">
-                    {canAccess('imports') && (
-                      <Button
-                        className="button inline-flex items-center justify-center whitespace-nowrap secondary"
-                        disabled={busy}
-                        onClick={() => navigate('imports')}
-                        variant="outline"
-                      >
-                        <FileText data-icon="inline-start" />
-                        <span>Faktur Penjualan</span>
-                      </Button>
-                    )}
-                    {canAccess('receipts') && (
-                      <Button
-                        className="button inline-flex items-center justify-center whitespace-nowrap primary"
-                        disabled={busy}
-                        onClick={() => navigate('receipts')}
-                        variant="default"
-                      >
-                        <Receipt data-icon="inline-start" /> Penerimaan Penjualan
-                      </Button>
-                    )}
-                  </div>
-                )}
+                {view === 'dashboard' && activeModule === 'recap' && <DashboardShortcuts busy={busy} />}
               </div>
             )}
-            {view === 'dashboard' && activeModule === 'recap' && <EasyRecapDashboardFilters />}
             {error && (
               <Alert
                 className="alert flex gap-2.5 items-start py-3.5 px-4 mb-5 warning"

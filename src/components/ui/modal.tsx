@@ -23,6 +23,7 @@ import {
 /** Shared invoice dialog; Radix owns focus trapping, scroll locking and dismissal. */
 export function Modal({
   title,
+  titleAction,
   children,
   onClose,
   wide = false,
@@ -32,6 +33,7 @@ export function Modal({
   onEscapeKeyDown,
 }: {
   title: string;
+  titleAction?: React.ReactNode;
   children: React.ReactNode;
   onClose: () => void;
   wide?: boolean;
@@ -72,7 +74,14 @@ export function Modal({
         }}
       >
         <Header className="modal-head flex flex-row items-center justify-between gap-4 border-b px-6 py-4 mobile:px-4">
-          <Title>{title}</Title>
+          {titleAction ? (
+            <div className="flex min-w-0 items-center gap-1">
+              <Title className="min-w-0 wrap-anywhere">{title}</Title>
+              {titleAction}
+            </div>
+          ) : (
+            <Title>{title}</Title>
+          )}
           {destructive ? (
             <AlertDialogCancel variant="ghost" size="icon" aria-label="Tutup">
               <X data-icon="inline-start" />

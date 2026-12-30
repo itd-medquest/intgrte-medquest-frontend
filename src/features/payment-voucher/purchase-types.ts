@@ -7,6 +7,12 @@ export type PurchaseMaster = {
   units?: string[];
   itemType?: string;
 };
+export const moduleTitles = {
+  purchase: 'Faktur Pembelian',
+  expense: 'Pencatatan Beban',
+  payment: 'Kas & Bank - Pembayaran',
+} as const;
+export type Destination = keyof typeof moduleTitles;
 export type PurchaseHeader = {
   formNumber: string;
   invoiceNumber: string;
@@ -26,11 +32,21 @@ export type PurchaseLine = {
   discount: number;
 };
 export type PurchaseReview = PurchaseHeader & {
+  destination?: Destination;
+  automatic?: boolean;
+  payableId?: string;
+  bankId?: string;
+  payee?: string;
+  dueDate?: string;
   vendorId: string;
   rate?: number;
   lines: PurchaseLine[];
 };
 export type SavedPurchaseReview = PurchaseReview & {
+  payable?: PurchaseMaster;
+  bank?: PurchaseMaster;
+  approvedTotal?: number;
+  findings?: string[];
   vendorNo: string;
   vendorName: string;
   masters: Record<string, PurchaseMaster>;
