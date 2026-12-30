@@ -1,13 +1,16 @@
 'use client';
+import slider from './voucher-slider.module.css';
 import { PVHelp } from './pv-help';
 import { moduleTitles, type Destination } from '../purchase-types';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   CheckCheck,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   CornerUpLeft,
   FileCheck2,
@@ -1291,6 +1294,54 @@ function VoucherDetail({
   const pending = !!person && canAccess('pvApprovals');
   const isChecker = person?.role === 'checker';
   const manualEntry = voucher.invoices?.[0]?.manualEntry;
+  const [tab, setTab] = useState('voucher');
+  const [invoiceOpened, setInvoiceOpened] = useState(false);
+  function selectTab(value: string) {
+    if (value === 'invoice') setInvoiceOpened(true);
+    setTab(value);
+  }
+  const showSource = manualEntry
+    ? !!voucher.attachments?.length
+    : !!voucherInvoices(voucher).length;
+  const viewingInvoice = tab === 'invoice';
+  const viewer = useRef<HTMLDivElement>(null);
+  function switchDocument() {
+    selectTab(viewingInvoice ? 'voucher' : 'invoice');
+    // A shorter document can end above the current reading position.
+    requestAnimationFrame(() => {
+      const element = viewer.current;
+      if (
+        element &&
+        !element.hidden &&
+        element.getBoundingClientRect().bottom < window.innerHeight * 0.55
+      ) {
+        element.scrollIntoView({
+          block: 'start',
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'instant'
+            : 'smooth',
+        });
+      }
+    });
+  }
+  const switchLabel = viewingInvoice
+    ? 'Tampilkan Payment Voucher'
+    : manualEntry
+      ? 'Tampilkan lampiran'
+      : 'Tampilkan invoice sumber';
+  const Chevron = viewingInvoice ? ChevronLeft : ChevronRight;
+  const switchButton = showSource && tab !== 'purchase' && (
+    <Button
+      type="button"
+      size="icon"
+      aria-label={switchLabel}
+      title={switchLabel}
+      className="size-12 shadow-md print:hidden"
+      onClick={switchDocument}
+    >
+      <Chevron aria-hidden className="size-7" />
+    </Button>
+  );
   const [moduleName, setModuleName] = useState<Destination>(
     voucher.purchaseReview?.destination ?? 'purchase',
   );
@@ -1307,7 +1358,12 @@ function VoucherDetail({
     if (dirty) setConfirmedRevision(null);
   }, []);
   return (
-    <div className="grid items-start gap-6 mobile:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_320px]">
+    <div
+      className={cn(
+        'grid items-start gap-6 mobile:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_320px]',
+        showSource && '2xl:gap-x-16',
+      )}
+    >
       <div className="flex min-w-0 flex-col gap-5">
         {!voucher.approvals.some((item) => item.role === 'checker') &&
           !state.lists.some((list) => list.voucherIds.includes(voucher.id)) &&
@@ -1319,11 +1375,12 @@ function VoucherDetail({
               </AlertDescription>
             </Alert>
           )}
-        <Tabs defaultValue="voucher" className="min-w-0 gap-4">
+        <Tabs value={tab} onValueChange={selectTab} className="min-w-0 gap-4">
           <div className="@container flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               {backButton}
               <PrintVoucher voucher={voucher} />
+              {switchButton && <div className="lg:hidden">{switchButton}</div>}
             </div>
             <TabsList
               variant="pill"
@@ -1353,22 +1410,47 @@ function VoucherDetail({
               </Button>
             )}
           </div>
-          <TabsContent value="voucher" className="min-w-0">
-            <div className="hidden mobile:grid gap-1 mb-3 rounded-xl border border-border bg-card p-4 wrap-anywhere print:hidden">
-              <span className="text-xs text-muted-foreground">Nilai pengajuan</span>
-              <strong className="text-xl tabular-nums">
-                {pvMoney(voucher.total, currencyOf(voucher))}
-              </strong>
-              <span className="text-sm font-medium">{voucher.vendor}</span>
-              <span className="text-xs text-muted-foreground">
-                {manualEntry ? 'Referensi' : 'Invoice'} {voucher.invoiceNumber}
-              </span>
+          <div
+            ref={viewer}
+            hidden={tab === 'purchase'}
+            className={cn('relative min-w-0 scroll-mt-24', showSource && 'lg:max-2xl:mr-14')}
+          >
+            <div className="relative overflow-clip">
+              <TabsContent
+                value="voucher"
+                forceMount
+                inert={viewingInvoice}
+                aria-hidden={viewingInvoice}
+                className={slider.panel}
+              >
+                <div className="hidden mobile:grid gap-1 mb-3 rounded-xl border border-border bg-card p-4 wrap-anywhere print:hidden">
+                  <span className="text-xs text-muted-foreground">Nilai pengajuan</span>
+                  <strong className="text-xl tabular-nums">
+                    {pvMoney(voucher.total, currencyOf(voucher))}
+                  </strong>
+                  <span className="text-sm font-medium">{voucher.vendor}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {manualEntry ? 'Referensi' : 'Invoice'} {voucher.invoiceNumber}
+                  </span>
+                </div>
+                <VoucherDocument voucher={voucher} showSummary={false} />
+              </TabsContent>
+              <TabsContent
+                value="invoice"
+                forceMount
+                inert={!viewingInvoice}
+                aria-hidden={!viewingInvoice}
+                className={slider.panel}
+              >
+                {invoiceOpened && <VoucherInvoices voucher={voucher} />}
+              </TabsContent>
             </div>
-            <VoucherDocument voucher={voucher} showSummary={false} />
-          </TabsContent>
-          <TabsContent value="invoice">
-            <VoucherInvoices voucher={voucher} />
-          </TabsContent>
+            {switchButton && (
+              <div className="absolute inset-y-0 left-full ml-2 hidden lg:block print:hidden">
+                <div className="sticky top-[46dvh]">{switchButton}</div>
+              </div>
+            )}
+          </div>
           <TabsContent value="purchase" forceMount className="data-[state=inactive]:hidden">
             <PurchaseReviewPanel
               key={`${voucher.id}:${voucher.version}:${voucher.purchaseRevision ?? 0}`}
