@@ -61,8 +61,8 @@ export function InvoiceSyncActions({ row, busy, sync }: { row: Row; busy: boolea
       {row.canSyncAccurate && (
         <Button
           type="button"
-          variant="ghost"
-          size="icon"
+          variant="outline"
+          size="icon-sm"
           disabled={busy}
           aria-label={`Sync Accurate ${number}`}
           title={`Sync Accurate ${number}`}
@@ -86,11 +86,13 @@ export function InvoiceSyncActions({ row, busy, sync }: { row: Row; busy: boolea
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size="icon-sm"
+          aria-label="Edit & kirim ulang"
+          title={`Edit & kirim ulang ${number}`}
           disabled={busy}
           onClick={() => sync.choose(row, 'edit')}
         >
-          <PencilLine data-icon="inline-start" /> Edit & kirim ulang
+          <PencilLine />
         </Button>
       )}
       {row.recoveryBatchId && (

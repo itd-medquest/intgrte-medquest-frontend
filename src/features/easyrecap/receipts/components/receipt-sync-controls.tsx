@@ -90,8 +90,8 @@ export function ReceiptSyncControls({
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {canSync && (
           <Button
-            variant="ghost"
-            size="icon"
+            variant="outline"
+            size="icon-sm"
             disabled={disabled || busy}
             aria-label={`Sync Accurate ${label}`}
             title={`Sync Accurate ${label}`}
@@ -118,7 +118,9 @@ export function ReceiptSyncControls({
         {check?.canEdit && (
           <Button
             variant="outline"
-            size="sm"
+            size="icon-sm"
+            aria-label="Edit & kirim ulang"
+            title={`Edit & kirim ulang ${label}`}
             disabled={disabled || busy}
             onClick={(event) => {
               trigger.current = event.currentTarget;
@@ -126,8 +128,7 @@ export function ReceiptSyncControls({
               setAction('edit');
             }}
           >
-            <PencilLine data-icon="inline-start" />
-            Edit & kirim ulang
+            <PencilLine />
           </Button>
         )}
       </div>

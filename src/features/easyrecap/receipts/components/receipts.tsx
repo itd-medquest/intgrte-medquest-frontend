@@ -1,5 +1,6 @@
 'use client';
 
+import cards from '../../components/sales-list.module.css';
 import { DeleteFailedButton } from '../../components/delete-failed-button';
 
 import { useEffect, useState } from 'react';
@@ -380,7 +381,7 @@ export function ReceiptsView({
           </div>
         ) : data?.items.length ? (
           <div aria-busy={busy}>
-            <Table aria-label="Riwayat penerimaan penjualan">
+            <Table className={`${cards.list} ${cards.receipts}`} aria-label="Riwayat penerimaan penjualan">
               <TableHeader>
                 <TableRow>
                   <TableHead>Faktur / penerimaan</TableHead>
@@ -396,7 +397,7 @@ export function ReceiptsView({
               <TableBody>
                 {data.items.map((row) => (
                   <TableRow key={`${row.invoiceId}:${row.sourceKey}`}>
-                    <TableCell>
+                    <TableCell className={cards.heading}>
                       <p className="font-medium">{row.invoiceNumber}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {row.draft
@@ -404,11 +405,11 @@ export function ReceiptsView({
                           : row.branchName}
                       </p>
                     </TableCell>
-                    <TableCell className="min-w-40 max-w-60 whitespace-normal break-words">
+                    <TableCell className={`${cards.customer} min-w-40 max-w-60 whitespace-normal break-words`}>
                       {row.customer}
                     </TableCell>
-                    <TableCell>{dateOnly(row.draft?.paymentDate || row.paidAt)}</TableCell>
-                    <TableCell>
+                    <TableCell className={cards.date}>{dateOnly(row.draft?.paymentDate || row.paidAt)}</TableCell>
+                    <TableCell className={cards.method}>
                       <p>
                         {row.sourceMethod === 'mixed'
                           ? sourceMethodLabels.mixed
@@ -430,7 +431,7 @@ export function ReceiptsView({
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={`${cards.value} text-right tabular-nums`} data-label="Pembayaran">
                       {row.gross === null ? '—' : money(row.gross)}
                       {row.settlement &&
                         row.settlement.settled > 0 &&
@@ -440,7 +441,7 @@ export function ReceiptsView({
                           </p>
                         )}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={`${cards.value} text-right tabular-nums`} data-label="Biaya admin">
                       {row.settlement?.fee !== undefined &&
                       (row.settlement.settled > 0 || row.draft?.mappingId)
                         ? money(row.settlement.fee)
@@ -448,7 +449,7 @@ export function ReceiptsView({
                           ? money(row.draft.feeAmount)
                           : '—'}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={cards.status}>
                       {row.accurateSync && row.status === 'NEEDS_REVIEW' ? (
                         <ReceiptSyncBadge check={row.accurateSync} />
                       ) : (
@@ -476,7 +477,7 @@ export function ReceiptsView({
                         </p>
                       )}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className={`${cards.actions} text-right`}>
                       <div className="flex items-center justify-end gap-1.5">
                         <Button
                           variant="outline"
